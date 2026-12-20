@@ -1,0 +1,849 @@
+/**
+ * AcademyManager — Académie DJ interactive intégrée à MixDeck Studio.
+ * - 4 Tutoriels guidés étape par étape (1 par modèle de platine : Minimaliste, Club, Performance, Pro Studio)
+ *   avec surlignage visuel (Spotlight) directement sur les boutons de la console !
+ * - 8 Exercices pratiques progressifs (2 par modèle) avec configuration automatique des platines
+ *   et validation en temps réel sur l'état réel du moteur audio (progression sauvegardée en localStorage).
+ */
+
+const PROGRESS_KEY = 'mixdeck_academy_progress_v1';
+
+export const DECK_TUTORIALS = [
+  {
+    id: 'tut-minimal',
+    model: 'minimal',
+    badge: '🌱 Minimaliste',
+    title: 'Les Fondations du Mix DJ',
+    duration: '3 min',
+    summary: 'Maîtrisez Play/Cue, le tempo (BPM), la lecture des waveforms, l\'EQ 3 bandes et le Crossfader.',
+    steps: [
+      {
+        title: '1. Lancer la musique & le point CUE',
+        selector: '#deck-a .transport-row',
+        text: 'Le bouton vert PLAY (touche Q) lance ou met en pause la piste. Le bouton orange CUE (touche S) fonctionne comme sur une vraie platine Pioneer CDJ : en pause il pose un repère, en lecture il ramène instantanément au repère, et maintenu enfoncé il pré-écoute temporairement !',
+        tip: 'Essayez de maintenir CUE puis d\'appuyer sur PLAY sans relâcher : la lecture continue !',
+      },
+      {
+        title: '2. Aligner les tempos (BPM & Pitch Fader)',
+        selector: '#deck-b .pitch-column',
+        text: 'Pour enchaîner deux morceaux proprement, ils doivent battre exactement à la même vitesse (même BPM). Montez ou descendez le Pitch Fader pour accélérer/ralentir la platine B jusqu\'au BPM de la platine A (ou utilisez SYNC pour débuter).',
+        tip: 'Double-cliquez sur un Pitch Fader pour le remettre instantanément à 0 %.',
+      },
+      {
+        title: '3. Lire les formes d\'onde (Waveforms RGB)',
+        selector: '.parallel-wave-section',
+        text: 'Les deux pistes défilent l\'une au-dessus de l\'autre avec la tête de lecture au centre. Le ROUGE représente les basses/kicks, le VERT/AMBRE les voix et mélodies, et le CYAN les cymbales. Les traits verticaux rouges marquent le 1er temps de chaque mesure (1-2-3-4).',
+        tip: 'Utilisez la vue d\'ensemble sous le titre pour repérer l\'intro, le drop et l\'outro en un coup d\'œil.',
+      },
+      {
+        title: '4. La règle d\'or de l\'EQ 3 bandes',
+        selector: '.channel-strip.ch-b',
+        text: 'Ne laissez JAMAIS deux lignes de basse (LOW) à fond en même temps, sinon le son sature et devient boueux ! Avant de faire entrer la platine B, tournez son bouton LOW vers la gauche. Puis, sur le 1er temps d\'une phrase, échangez les basses (Bass Swap).',
+        tip: 'Glissez verticalement (ou molette) sur un bouton rotatif. Double-clic = retour au centre (0 dB).',
+      },
+      {
+        title: '5. Faders de volume & Crossfader',
+        selector: '.crossfader-section',
+        text: 'Les faders verticaux (CH A / CH B) contrôlent le volume de chaque platine. Le Crossfader en bas permet de glisser en douceur de la Platine A (gauche) vers la Platine B (droite).',
+        tip: 'En club, beaucoup de DJs laissent le Crossfader au centre et mixent uniquement aux faders de voie.',
+      },
+      {
+        title: '6. Le Jog Wheel (Calage & Scratch)',
+        selector: '#deck-a .jog-container',
+        text: 'Touchez la bordure extérieure métallique du plateau pour faire un Pitch Bend (accélérer/ralentir légèrement afin d\'aligner deux kicks). Touchez le centre vinyle noir pour caler un point ou scratcher !',
+        tip: 'L\'indicateur PHASE A/B tout en haut passe au vert "CALÉ ✓" quand vos deux kicks tombent ensemble.',
+      },
+    ],
+  },
+  {
+    id: 'tut-club',
+    model: 'club',
+    badge: '🎧 Club (DDJ-400)',
+    title: 'Transitions de Soirée Propres',
+    duration: '4 min',
+    summary: 'Utilisez les 4 Hot Cues, l\'Auto-Loop, le Filtre Color FX, les EQ Kill et le Beat FX.',
+    steps: [
+      {
+        title: '1. Préparer vos 4 Hot Cues',
+        selector: '#a-hotcues',
+        text: 'Les Hot Cues sont des raccourcis instantanés dans le morceau. Exemple classique en soirée : Cue 1 = début du beat (Intro), Cue 2 = début du refrain/Drop, Cue 3 = Break, Cue 4 = Outro (moment où lancer le morceau suivant).',
+        tip: 'Clic gauche pose ou saute vers le Cue. Clic droit (ou Shift+clic) efface un Cue. Ils sont sauvegardés automatiquement !',
+      },
+      {
+        title: '2. L\'Auto-Loop pour gagner du temps',
+        selector: '#deck-a .loop-section',
+        text: 'Si l\'outro d\'un morceau est trop courte pour faire votre transition, cliquez sur 4 ou 8 dans BOUCLE : la platine boucle parfaitement sur 1 ou 2 mesures le temps que vous fassiez entrer la piste B !',
+        tip: 'Utilisez ÷2 (4 → 2 → 1 → ½) avant un drop pour créer un roulement de montée en tension (build-up) !',
+      },
+      {
+        title: '3. Le Filtre Color FX (LPF / HPF)',
+        selector: '#knob-a-filter',
+        text: 'C\'est l\'outil magique des transitions modernes : tourné à gauche = Passe-Bas (son étouffé "sous l\'eau"), tourné à droite = Passe-Haut (coupe les basses et ne garde que les aigus aériens pour sortir un morceau en douceur).',
+        tip: 'Double-cliquez sur FILTER pour le couper instantanément au moment du drop !',
+      },
+      {
+        title: '4. L\'échange de basses net avec EQ Kill (K)',
+        selector: '.channel-strip.ch-a .kill-btn[data-band="low"]',
+        text: 'Au lieu de tourner deux potentiomètres à la fois, cliquez sur le bouton K à côté de LOW pour couper instantanément toutes les basses d\'une platine, puis échangez au début de la mesure suivante.',
+        tip: 'En clavier AZERTY : F5 coupe les basses de A, F9 coupe les basses de B.',
+      },
+      {
+        title: '5. Le Rack Beat FX (Echo & Reverb)',
+        selector: '.fx-rack',
+        text: 'Choisissez ECHO (synchro au BPM !), sélectionnez la cible (A, B ou MST), réglez DEPTH vers midi puis activez ON juste avant de baisser le fader d\'une piste : l\'écho laisse une traînée rythmique très pro au lieu d\'une coupure sèche.',
+        tip: 'Touche Espace pour activer/couper le Beat FX au bon moment !',
+      },
+      {
+        title: '6. Mixage harmonique (Roue de Camelot)',
+        selector: '#btn-filter-harmonic',
+        text: 'Dans le Bac à Disques, les pistes surlignées en vert (✓) ont une tonalité Camelot compatible (même clé ou ±1) avec la platine active. Cliquez sur "🎯 Harmoniques" pour ne voir que les enchaînements garantis sans fausse note !',
+        tip: 'Exemple : 8A (Am) se mixe parfaitement avec 8A, 7A (Dm), 9A (Em) ou 8B (C).',
+      },
+    ],
+  },
+  {
+    id: 'tut-performance',
+    model: 'performance',
+    badge: '🔥 Performance',
+    title: 'Stems, Mashups & Créativité Live',
+    duration: '4 min',
+    summary: 'Créez des mashups en direct avec les Stems, utilisez Beat Jump, Slip Mode et le Sampler.',
+    steps: [
+      {
+        title: '1. Les Stems Hybrides (VOC / DRM / BAS / INS)',
+        selector: '#a-stems-bar',
+        text: 'Séparez chaque morceau en 4 éléments : Voix (VOC), Batterie (DRM), Basse (BAS) et Instruments (INS). Clic gauche = couper un élément. Clic droit = Solo (ex : clic droit sur VOC pour un Acapella instantané !).',
+        tip: 'Le mode DSP marche instantanément. Cliquez sur ✨ IA pour une séparation neuronale studio (Demucs).',
+      },
+      {
+        title: '2. Faire un Mashup en direct',
+        selector: '#b-stems-bar',
+        text: 'Recette infaillible : lancez deux morceaux au même BPM et en phase. Sur la platine A, coupez VOC (vous gardez l\'instrumental). Sur la platine B, faites un clic droit sur VOC (vous ne gardez que la voix). Résultat : un remix live unique !',
+        tip: 'Utilisez des pistes compatibles Camelot (surlignées en vert) pour que la voix sonne juste sur la nouvelle instru.',
+      },
+      {
+        title: '3. Le Beat Jump (−16 à +16 temps)',
+        selector: '#deck-a .jump-section',
+        text: 'Un couplet traîne en longueur ou vous avez raté le début d\'une phrase de 4 mesures ? Cliquez sur +4, +16 ou −4 dans JUMP pour sauter proprement sur le rythme sans jamais décaler le tempo !',
+        tip: 'Si une boucle est active, Beat Jump déplace toute la fenêtre de boucle dans le morceau.',
+      },
+      {
+        title: '4. Le Slip Mode (SLIP)',
+        selector: '#a-slip-btn',
+        text: 'Activez SLIP : pendant que vous scratchez, maintenez REV (lecture arrière) ou lancez une boucle courte, une ligne jaune fantôme continue d\'avancer sur la waveform. Dès que vous relâchez, la piste reprend exactement où elle aurait dû être !',
+        tip: 'Idéal pour faire un effet "backspin" ou boucle rapide sans jamais désynchroniser la piste B.',
+      },
+      {
+        title: '5. Les 4 Pads Sampler & 8 Hot Cues',
+        selector: '.sampler-bar',
+        text: 'Ajoutez de l\'impact sur vos drops avec les 4 FX Pads (HORN, RISER, DROP, LASER) et exploitez les 8 Hot Cues par platine (touches 1–4 & F1–F4 pour A ; 7–0 & Pav1–4 pour B).',
+        tip: 'Lancez le pad RISER 2 secondes avant de remettre les basses sur un drop !',
+      },
+    ],
+  },
+  {
+    id: 'tut-pro',
+    model: 'pro',
+    badge: '⚡ Pro Studio',
+    title: 'Maîtrise CDJ-3000 & Préparation Club',
+    duration: '4 min',
+    summary: 'Beatgrid Shift, Mode Aveugle à l\'oreille, Split Mono, Rekordbox USB et enregistrement de set.',
+    steps: [
+      {
+        title: '1. Calibrer la Beatgrid (GRID ◄ 1 ►)',
+        selector: '#deck-a .grid-shift-group',
+        text: 'Si la détection auto place le trait rouge du 1er temps légèrement décalé par rapport au kick, placez la lecture pile sur le premier kick et cliquez sur 1 (ou ajustez par pas de ±10 ms avec ◄ et ►). Le réglage est sauvegardé !',
+        tip: 'Une Beatgrid précise rend Quantize (Q), SYNC et les boucles chirurgicalement exacts.',
+      },
+      {
+        title: '2. Vinyl Brake & Reverse (Censor)',
+        selector: '#a-brake-btn',
+        text: 'Activez BRAKE pour que le bouton PAUSE imite l\'arrêt progressif d\'une platine vinyle Technics. Maintenez REV pour jouer temporairement à l\'envers (effet "Censor" ou transition originale).',
+        tip: 'Combinez SLIP + REV pour un vrai effet Censor radio sans perdre le rythme.',
+      },
+      {
+        title: '3. Mode Aveugle : le test ultime à l\'oreille',
+        selector: '#btn-blind-mode',
+        text: 'Sur certaines vieilles platines ou vinyles, il n\'y a ni SYNC ni grille visuelle. Activez le Mode Aveugle (🎧) : les BPM et la Beatgrid disparaissent ! Utilisez le Pitch Fader et la bordure du Jog Wheel pour caler 100 % à l\'oreille.',
+        tip: 'Entraînez-vous 10 min par jour en Mode Aveugle : en 1 semaine votre oreille aura fait un bond géant.',
+      },
+      {
+        title: '4. Pré-écoute Split Mono & Enregistrement REC',
+        selector: '#btn-split-mono',
+        text: 'Avec un câble splitter DJ (prise jack), activez SPLIT : le Master sort dans l\'oreille gauche et la pré-écoute (CUE A/B) dans l\'oreille droite. Cliquez sur REC en haut pour enregistrer votre set et réécouter vos transitions !',
+        tip: 'Ouvrez 📜 Setlist en fin de session pour exporter la liste complète de tous vos morceaux joués.',
+      },
+      {
+        title: '5. Exporter vos repères vers Rekordbox (USB)',
+        selector: '#btn-usb-rekordbox',
+        text: 'Branchez votre clé USB DJ et cliquez sur 🔌 USB / RB pour mixer vos vrais morceaux Rekordbox (.mp3, .wav, .aiff). Vous pouvez même exporter les nouveaux Hot Cues préparés ici en rekordbox.xml pour les retrouver sur CDJ le soir de la fête !',
+        tip: 'N\'oubliez pas : vous pouvez personnaliser chaque touche clavier dans ⌨️ Raccourcis.',
+      },
+    ],
+  },
+];
+
+export const DJ_EXERCISES = [
+  // ==================== MINIMALISTE ====================
+  {
+    id: 'ex-min-beatmatch',
+    model: 'minimal',
+    difficulty: 'Débutant',
+    badge: '🌱 Minimaliste',
+    title: 'Exercice 1 — Premier Calage Tempo (Beatmatching)',
+    goal: 'Synchronisez la vitesse et les temps de deux morceaux de BPM différents (124 vs 126 BPM).',
+    setup: async (app) => {
+      app.setDeckModel('minimal', true);
+      if (app.blindMode) document.getElementById('btn-blind-mode').click();
+      app.engine.deckA.pause();
+      app.engine.deckB.pause();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-bassline-rush'), 'B', { silent: true });
+      app.engine.deckA.setPitchPercent(0);
+      app.engine.deckB.setPitchPercent(0);
+      app._syncPitchUI('A');
+      app._syncPitchUI('B');
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'playA',
+        label: 'Lancez la Platine A (PLAY ou touche Q)',
+        check: (app) => app.engine.deckA.isPlaying,
+      },
+      {
+        id: 'matchBpm',
+        label: 'Alignez le BPM de B sur A (±0.3 BPM) via Pitch Fader ou SYNC',
+        check: (app) => app.engine.deckA.buffer && app.engine.deckB.buffer
+          && Math.abs(app.engine.deckA.getEffectiveBpm() - app.engine.deckB.getEffectiveBpm()) <= 0.3,
+      },
+      {
+        id: 'playPhase',
+        label: 'Lancez la Platine B et alignez les kicks (PHASE CALÉE ✓)',
+        check: (app) => {
+          const dA = app.engine.deckA;
+          const dB = app.engine.deckB;
+          if (!dA.isPlaying || !dB.isPlaying) return false;
+          let diff = dB.getBeatPhase() - dA.getBeatPhase();
+          if (diff > 0.5) diff -= 1;
+          if (diff < -0.5) diff += 1;
+          return Math.abs(diff) < 0.12 && Math.abs(dA.getEffectiveBpm() - dB.getEffectiveBpm()) <= 0.4;
+        },
+      },
+    ],
+  },
+  {
+    id: 'ex-min-bassswap',
+    model: 'minimal',
+    difficulty: 'Débutant',
+    badge: '🌱 Minimaliste',
+    title: 'Exercice 2 — Transition EQ & Bass Swap',
+    goal: 'Passez proprement de la Platine A à la Platine B sans jamais superposer deux basses.',
+    setup: async (app) => {
+      app.setDeckModel('minimal', true);
+      if (app.blindMode) document.getElementById('btn-blind-mode').click();
+      app.engine.deckA.pause();
+      app.engine.deckB.pause();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-velvet-horizon'), 'B', { silent: true });
+      app.knobs['a-low'].setValue(0, true);
+      app.knobs['b-low'].setValue(0, true);
+      document.getElementById('crossfader').value = -1;
+      app.engine.setCrossfader(-1);
+      app.engine.deckA.play();
+    },
+    objectives: [
+      {
+        id: 'cutLowB',
+        label: 'Coupez les basses (LOW) de la Platine B avant son entrée',
+        check: (app) => app.engine.deckB.eqValues.low <= -0.65 || app.engine.deckB.eqKills.low,
+      },
+      {
+        id: 'bringInB',
+        label: 'Lancez B et amenez le Crossfader vers le centre (−0.4 à +0.4)',
+        check: (app) => app.engine.deckB.isPlaying && Math.abs(app.engine.crossfader) <= 0.4,
+      },
+      {
+        id: 'bassSwap',
+        label: 'Échangez les basses : coupez LOW de A et remontez LOW de B au centre',
+        check: (app) => (app.engine.deckA.eqValues.low <= -0.55 || app.engine.deckA.eqKills.low)
+          && app.engine.deckB.eqValues.low >= -0.25 && !app.engine.deckB.eqKills.low,
+      },
+      {
+        id: 'finishB',
+        label: 'Terminez la transition sur B (Crossfader tout à droite > +0.85)',
+        check: (app) => app.engine.deckB.isPlaying && app.engine.crossfader >= 0.85,
+      },
+    ],
+  },
+
+  // ==================== CLUB ====================
+  {
+    id: 'ex-club-loop-filter',
+    model: 'club',
+    difficulty: 'Intermédiaire',
+    badge: '🎧 Club',
+    title: 'Exercice 3 — Boucle 4 temps & Filtre Passe-Haut',
+    goal: 'Préparez une sortie club fluide en posant un Hot Cue, une Auto-Loop 4 temps et un balayage Filtre.',
+    setup: async (app) => {
+      app.setDeckModel('club', true);
+      app.engine.deckA.pause();
+      app.engine.deckB.pause();
+      app.knobs['a-filter'].setValue(0, true);
+      await app.loadTrackToDeck(app.library.getTrackById('demo-solar-groove'), 'A', { silent: true });
+      app.engine.deckA.clearHotCue(0);
+      app._updateHotCuePadsUI('A', { skipSave: true });
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'setHc1',
+        label: 'Lancez la Platine A et posez un Hot Cue 1 (clic sur pad 1 ou touche 1)',
+        check: (app) => app.engine.deckA.isPlaying && Boolean(app.engine.deckA.hotCues[0]),
+      },
+      {
+        id: 'loop4',
+        label: 'Activez une Auto-Loop de 4 temps sur la Platine A (bouton 4 ou touche A)',
+        check: (app) => app.engine.deckA.loopActive && Math.abs(app.engine.deckA.loopBeats - 4) < 0.01,
+      },
+      {
+        id: 'hpfSweep',
+        label: 'Tournez le bouton FILTER de A vers la droite (Passe-Haut > +0.35)',
+        check: (app) => app.engine.deckA.filterValue >= 0.35,
+      },
+      {
+        id: 'exitLoop',
+        label: 'Quittez la boucle (EXIT) et ramenez FILTER au centre (double-clic)',
+        check: (app) => !app.engine.deckA.loopActive && Math.abs(app.engine.deckA.filterValue) <= 0.12,
+      },
+    ],
+  },
+  {
+    id: 'ex-club-echo-out',
+    model: 'club',
+    difficulty: 'Intermédiaire',
+    badge: '🎧 Club',
+    title: 'Exercice 4 — Sortie Echo + EQ Kill',
+    goal: 'Utilisez le Beat FX Echo et le bouton Kill (K) pour une transition énergique de soirée.',
+    setup: async (app) => {
+      app.setDeckModel('club', true);
+      app.engine.setFxParams({ type: 'echo', target: 'A', enabled: false, level: 0.55 });
+      document.getElementById('fx-type').value = 'echo';
+      document.getElementById('btn-fx-on').classList.remove('active');
+      document.querySelectorAll('.fx-target-btn').forEach((b) => b.classList.toggle('active', b.dataset.target === 'A'));
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-neon-warehouse'), 'B', { silent: true });
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'playSync',
+        label: 'Lancez A, synchronisez B (SYNC) et lancez B',
+        check: (app) => app.engine.deckA.isPlaying && app.engine.deckB.isPlaying
+          && Math.abs(app.engine.deckA.getEffectiveBpm() - app.engine.deckB.getEffectiveBpm()) <= 0.35,
+      },
+      {
+        id: 'killLowA',
+        label: 'Coupez les basses de A d\'un clic sur son bouton Kill (K) LOW',
+        check: (app) => app.engine.deckA.eqKills.low,
+      },
+      {
+        id: 'fxOn',
+        label: 'Activez le Beat FX ECHO (bouton ON ou touche Espace)',
+        check: (app) => app.engine.fxState.enabled,
+      },
+      {
+        id: 'fadeOutA',
+        label: 'Descendez le fader de volume A (< 0.15) pour laisser l\'écho résonner',
+        check: (app) => app.engine.deckA.channelFader <= 0.15 && app.engine.deckB.isPlaying,
+      },
+    ],
+  },
+
+  // ==================== PERFORMANCE ====================
+  {
+    id: 'ex-perf-stems',
+    model: 'performance',
+    difficulty: 'Avancé',
+    badge: '🔥 Performance',
+    title: 'Exercice 5 — Mashup Live aux Stems',
+    goal: 'Isolez et recombinez les Stems (VOC / DRM / BAS / INS) entre deux platines synchronisées.',
+    setup: async (app) => {
+      app.setDeckModel('performance', true);
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-bassline-rush'), 'B', { silent: true });
+      app.engine.deckB.syncTo(app.engine.deckA, false);
+      app._syncPitchUI('B');
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'bothPlay',
+        label: 'Lancez les Platines A et B en même temps',
+        check: (app) => app.engine.deckA.isPlaying && app.engine.deckB.isPlaying,
+      },
+      {
+        id: 'muteStemA',
+        label: 'Coupez au moins un Stem sur la Platine A (ex : BAS ou VOC)',
+        check: (app) => Object.values(app.engine.deckA.stemEnabled).some((v) => !v),
+      },
+      {
+        id: 'soloStemB',
+        label: 'Faites un Solo Stem sur la Platine B (clic droit sur VOC, DRM, BAS ou INS)',
+        check: (app) => Object.values(app.engine.deckB.stemEnabled).filter(Boolean).length === 1,
+      },
+      {
+        id: 'restoreAll',
+        label: 'Réactivez les 4 Stems sur B pour le retour complet (reclic droit sur le stem actif)',
+        check: (app) => Object.values(app.engine.deckB.stemEnabled).every(Boolean),
+      },
+    ],
+  },
+  {
+    id: 'ex-perf-slip-jump',
+    model: 'performance',
+    difficulty: 'Avancé',
+    badge: '🔥 Performance',
+    title: 'Exercice 6 — Build-Up Slip Mode & Beat Jump',
+    goal: 'Manipulez la structure du morceau avec Beat Jump et Slip Mode sans jamais perdre le rythme.',
+    setup: async (app) => {
+      app.setDeckModel('performance', true);
+      app.engine.deckA.setSlipMode(false);
+      document.getElementById('a-slip-btn').classList.remove('active');
+      await app.loadTrackToDeck(app.library.getTrackById('demo-neon-warehouse'), 'A', { silent: true });
+      app.engine.deckA.seek(0);
+    },
+    objectives: [
+      {
+        id: 'enableSlip',
+        label: 'Lancez la Platine A et activez le Slip Mode (bouton SLIP)',
+        check: (app) => app.engine.deckA.isPlaying && app.engine.deckA.slipMode,
+      },
+      {
+        id: 'beatJump',
+        label: 'Faites un Beat Jump en avant (+4 ou +16 temps) pour sauter l\'intro',
+        check: (app) => app.engine.deckA.getCurrentTime() >= 6.0,
+      },
+      {
+        id: 'shortLoop',
+        label: 'Enclenchez une boucle courte (1 ou ½ temps) — observez la ligne jaune fantôme',
+        check: (app) => app.engine.deckA.loopActive && app.engine.deckA.loopBeats <= 1,
+      },
+      {
+        id: 'slipReturn',
+        label: 'Quittez la boucle (EXIT) : la platine rattrape automatiquement la tête fantôme !',
+        check: (app) => !app.engine.deckA.loopActive && app.engine.deckA.isPlaying,
+      },
+    ],
+  },
+
+  // ==================== PRO STUDIO ====================
+  {
+    id: 'ex-pro-blind',
+    model: 'pro',
+    difficulty: 'Expert',
+    badge: '⚡ Pro Studio',
+    title: 'Exercice 7 — Défi Calage à l\'Oreille (Mode Aveugle)',
+    goal: 'Calez deux platines 100 % à l\'oreille sans BPM, sans Beatgrid et sans SYNC !',
+    setup: async (app) => {
+      app.setDeckModel('pro', true);
+      if (!app.blindMode) document.getElementById('btn-blind-mode').click();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-velvet-horizon'), 'B', { silent: true });
+      // Deliberately offset Deck B pitch by +2.8% so student must match tempo by ear!
+      app.engine.deckA.setPitchPercent(0);
+      app.engine.deckB.setPitchPercent(2.8);
+      app._syncPitchUI('A');
+      app._syncPitchUI('B');
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'playBoth',
+        label: 'Lancez la Platine A et la Platine B (Mode Aveugle actif)',
+        check: (app) => app.blindMode && app.engine.deckA.isPlaying && app.engine.deckB.isPlaying,
+      },
+      {
+        id: 'earTempo',
+        label: 'Écoutez la dérive et ajustez le Pitch Fader de B jusqu\'à ±0.4 BPM de A',
+        check: (app) => Math.abs(app.engine.deckA.getEffectiveBpm() - app.engine.deckB.getEffectiveBpm()) <= 0.4,
+      },
+      {
+        id: 'earPhase',
+        label: 'Utilisez la bordure du Jog Wheel ou ±BEND pour caler les kicks ensemble !',
+        check: (app) => {
+          const dA = app.engine.deckA;
+          const dB = app.engine.deckB;
+          if (!dA.isPlaying || !dB.isPlaying) return false;
+          let diff = dB.getBeatPhase() - dA.getBeatPhase();
+          if (diff > 0.5) diff -= 1;
+          if (diff < -0.5) diff += 1;
+          return Math.abs(diff) < 0.14 && Math.abs(dA.getEffectiveBpm() - dB.getEffectiveBpm()) <= 0.45;
+        },
+      },
+    ],
+  },
+  {
+    id: 'ex-pro-prep',
+    model: 'pro',
+    difficulty: 'Expert',
+    badge: '⚡ Pro Studio',
+    title: 'Exercice 8 — Préparation de Set Harmonique',
+    goal: 'Préparez une piste comme un pro : Hot Cues, ajustement Beatgrid et choix d\'une piste harmonique Camelot.',
+    setup: async (app) => {
+      app.setDeckModel('pro', true);
+      if (app.blindMode) document.getElementById('btn-blind-mode').click();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      app.engine.deckA.clearHotCue(0);
+      app.engine.deckA.clearHotCue(1);
+      app._updateHotCuePadsUI('A', { skipSave: true });
+      app._academyGridShifted = false;
+    },
+    objectives: [
+      {
+        id: 'twoCues',
+        label: 'Posez au moins 2 Hot Cues sur la Platine A',
+        check: (app) => app.engine.deckA.hotCues.filter(Boolean).length >= 2,
+      },
+      {
+        id: 'shiftGrid',
+        label: 'Testez le réglage Beatgrid sur A (cliquez ◄, 1 ou ► dans GRID)',
+        check: (app) => Boolean(app._academyGridShifted),
+      },
+      {
+        id: 'loadHarmonic',
+        label: 'Chargez sur B une piste harmoniquement compatible Camelot avec A (ex : Solar Groove 7A ou Afro Sunset 9A)',
+        check: (app) => {
+          const idB = app.engine.deckB.trackMeta?.id;
+          return idB === 'demo-solar-groove' || idB === 'demo-afro-sunset';
+        },
+      },
+    ],
+  },
+];
+
+export class AcademyManager {
+  constructor(app) {
+    this.app = app;
+    this.completedExercises = new Set();
+    this.completedTutorials = new Set();
+    this.activeTab = 'tutorials'; // tutorials | exercises
+    this.modelFilter = 'all';
+
+    // Active guided session (either tutorial or exercise)
+    this.activeSession = null; // { kind: 'tutorial'|'exercise', data, stepIdx, completedStepIds: Set }
+    this._highlightedEl = null;
+    this._checkTimer = null;
+
+    this._loadProgress();
+    this._bindUI();
+  }
+
+  _loadProgress() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
+      if (Array.isArray(raw.exercises)) raw.exercises.forEach((id) => this.completedExercises.add(id));
+      if (Array.isArray(raw.tutorials)) raw.tutorials.forEach((id) => this.completedTutorials.add(id));
+    } catch (_) {}
+  }
+
+  _saveProgress() {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify({
+        exercises: Array.from(this.completedExercises),
+        tutorials: Array.from(this.completedTutorials),
+      }));
+    } catch (_) {}
+  }
+
+  _bindUI() {
+    this.modal = document.getElementById('academy-modal');
+    this.listEl = document.getElementById('academy-content');
+    this.progressEl = document.getElementById('academy-progress-summary');
+    this.hudEl = document.getElementById('coach-hud');
+
+    document.getElementById('btn-academy').addEventListener('click', () => {
+      this.renderCatalog();
+      this.modal.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-academy').addEventListener('click', () => {
+      this.modal.classList.add('hidden');
+    });
+    this.modal.addEventListener('click', (e) => {
+      if (e.target === this.modal) this.modal.classList.add('hidden');
+    });
+
+    this.modal.querySelectorAll('.academy-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.modal.querySelectorAll('.academy-tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.activeTab = btn.dataset.tab;
+        this.renderCatalog();
+      });
+    });
+
+    this.modal.querySelectorAll('.academy-model-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.modal.querySelectorAll('.academy-model-pill').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.modelFilter = btn.dataset.model;
+        this.renderCatalog();
+      });
+    });
+  }
+
+  renderCatalog() {
+    const tutDone = this.completedTutorials.size;
+    const exDone = this.completedExercises.size;
+    this.progressEl.textContent = `Progression : ${tutDone}/${DECK_TUTORIALS.length} tutoriels · ${exDone}/${DJ_EXERCISES.length} exercices réussis`;
+
+    this.listEl.innerHTML = '';
+
+    if (this.activeTab === 'tutorials') {
+      const items = DECK_TUTORIALS.filter((t) => this.modelFilter === 'all' || t.model === this.modelFilter);
+      for (const tut of items) {
+        const done = this.completedTutorials.has(tut.id);
+        const card = document.createElement('div');
+        card.className = `academy-card ${done ? 'completed' : ''}`;
+        card.innerHTML = `
+          <div class="academy-card-top">
+            <span class="academy-badge">${tut.badge}</span>
+            <span class="academy-meta">${tut.steps.length} étapes · ${tut.duration} ${done ? '· <strong class="done-tag">✓ Terminé</strong>' : ''}</span>
+          </div>
+          <h4>${tut.title}</h4>
+          <p>${tut.summary}</p>
+          <button class="import-btn academy-start-btn">${done ? 'Revoir le tutoriel' : '▶ Démarrer le tutoriel'}</button>
+        `;
+        card.querySelector('.academy-start-btn').addEventListener('click', () => {
+          this.startTutorial(tut.id);
+        });
+        this.listEl.appendChild(card);
+      }
+    } else {
+      const items = DJ_EXERCISES.filter((e) => this.modelFilter === 'all' || e.model === this.modelFilter);
+      for (const ex of items) {
+        const done = this.completedExercises.has(ex.id);
+        const card = document.createElement('div');
+        card.className = `academy-card ${done ? 'completed' : ''}`;
+        card.innerHTML = `
+          <div class="academy-card-top">
+            <span class="academy-badge">${ex.badge}</span>
+            <span class="academy-meta">${ex.difficulty} · ${ex.objectives.length} objectifs ${done ? '· <strong class="done-tag">✓ Réussi</strong>' : ''}</span>
+          </div>
+          <h4>${ex.title}</h4>
+          <p>${ex.goal}</p>
+          <button class="usb-rb-btn academy-start-btn">${done ? '↻ Refaire l\'exercice' : '🎯 Lancer l\'exercice'}</button>
+        `;
+        card.querySelector('.academy-start-btn').addEventListener('click', () => {
+          this.startExercise(ex.id);
+        });
+        this.listEl.appendChild(card);
+      }
+    }
+  }
+
+  // ==================== SPOTLIGHT TUTORIAL RUNNER ====================
+
+  startTutorial(tutorialId) {
+    const tut = DECK_TUTORIALS.find((t) => t.id === tutorialId);
+    if (!tut) return;
+    this.stopSession();
+    this.modal.classList.add('hidden');
+    this.app.setDeckModel(tut.model, true);
+
+    this.activeSession = {
+      kind: 'tutorial',
+      data: tut,
+      stepIdx: 0,
+    };
+    this._renderTutorialHud();
+  }
+
+  _clearSpotlight() {
+    if (this._highlightedEl) {
+      this._highlightedEl.classList.remove('academy-spotlight');
+      this._highlightedEl = null;
+    }
+  }
+
+  _applySpotlight(selector) {
+    this._clearSpotlight();
+    if (!selector) return;
+    requestAnimationFrame(() => {
+      const el = document.querySelector(selector);
+      if (el) {
+        el.classList.add('academy-spotlight');
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        this._highlightedEl = el;
+      }
+    });
+  }
+
+  _renderTutorialHud() {
+    const s = this.activeSession;
+    if (!s || s.kind !== 'tutorial') return;
+    const tut = s.data;
+    const step = tut.steps[s.stepIdx];
+    const isLast = s.stepIdx === tut.steps.length - 1;
+
+    this._applySpotlight(step.selector);
+
+    this.hudEl.classList.remove('hidden');
+    this.hudEl.innerHTML = `
+      <div class="coach-hud-head">
+        <div>
+          <span class="academy-badge">${tut.badge}</span>
+          <strong class="coach-title">${step.title}</strong>
+        </div>
+        <span class="coach-step-count mono">${s.stepIdx + 1}/${tut.steps.length}</span>
+      </div>
+      <p class="coach-body">${step.text}</p>
+      <div class="coach-tip">💡 ${step.tip}</div>
+      <div class="coach-actions">
+        <button class="micro-btn" id="coach-prev" ${s.stepIdx === 0 ? 'disabled' : ''}>← Précédent</button>
+        <button class="micro-btn" id="coach-quit">Quitter</button>
+        <button class="import-btn" id="coach-next">${isLast ? '✓ Terminer le cours' : 'Suivant →'}</button>
+      </div>
+    `;
+
+    this.hudEl.querySelector('#coach-prev').addEventListener('click', () => {
+      if (s.stepIdx > 0) {
+        s.stepIdx--;
+        this._renderTutorialHud();
+      }
+    });
+    this.hudEl.querySelector('#coach-quit').addEventListener('click', () => this.stopSession());
+    this.hudEl.querySelector('#coach-next').addEventListener('click', () => {
+      if (!isLast) {
+        s.stepIdx++;
+        this._renderTutorialHud();
+      } else {
+        this.completedTutorials.add(tut.id);
+        this._saveProgress();
+        this.stopSession();
+        this.app.showToast(`🎓 Tutoriel "${tut.title}" terminé ! Passez aux exercices pratiques !`, 4000);
+      }
+    });
+  }
+
+  // ==================== LIVE EXERCISE RUNNER ====================
+
+  async startExercise(exerciseId) {
+    const ex = DJ_EXERCISES.find((e) => e.id === exerciseId);
+    if (!ex) return;
+    this.stopSession();
+    this.modal.classList.add('hidden');
+
+    this.app.showToast(`Préparation : ${ex.title}…`, 2500);
+    await ex.setup(this.app);
+
+    this.activeSession = {
+      kind: 'exercise',
+      data: ex,
+      passed: new Set(),
+      finished: false,
+    };
+
+    this._renderExerciseHud();
+    this._checkTimer = setInterval(() => this._evaluateExercise(), 200);
+  }
+
+  _evaluateExercise() {
+    const s = this.activeSession;
+    if (!s || s.kind !== 'exercise' || s.finished) return;
+
+    const ex = s.data;
+    let changed = false;
+
+    // Sequential objective validation (each step unlocks once previous is done, OR auto-validates in order)
+    for (let i = 0; i < ex.objectives.length; i++) {
+      const obj = ex.objectives[i];
+      if (s.passed.has(obj.id)) continue;
+      // Only check the current active step (first uncompleted objective)
+      try {
+        if (obj.check(this.app)) {
+          s.passed.add(obj.id);
+          changed = true;
+        }
+      } catch (_) {}
+      break;
+    }
+
+    if (changed) {
+      if (s.passed.size === ex.objectives.length) {
+        s.finished = true;
+        this.completedExercises.add(ex.id);
+        this._saveProgress();
+        clearInterval(this._checkTimer);
+        this._checkTimer = null;
+        this.app.showToast(`🏆 Exercice réussi : ${ex.title} !`, 4500);
+      }
+      this._renderExerciseHud();
+    }
+  }
+
+  _renderExerciseHud() {
+    const s = this.activeSession;
+    if (!s || s.kind !== 'exercise') return;
+    const ex = s.data;
+    const total = ex.objectives.length;
+    const doneCount = s.passed.size;
+
+    const itemsHtml = ex.objectives.map((obj, idx) => {
+      const isDone = s.passed.has(obj.id);
+      const isCurrent = !isDone && idx === doneCount;
+      return `
+        <li class="coach-obj ${isDone ? 'done' : isCurrent ? 'current' : ''}">
+          <span class="coach-check">${isDone ? '✓' : isCurrent ? '▶' : '○'}</span>
+          <span>${obj.label}</span>
+        </li>
+      `;
+    }).join('');
+
+    this.hudEl.classList.remove('hidden');
+    this.hudEl.innerHTML = `
+      <div class="coach-hud-head">
+        <div>
+          <span class="academy-badge">${ex.badge}</span>
+          <strong class="coach-title">${ex.title}</strong>
+        </div>
+        <span class="coach-step-count mono">${doneCount}/${total}</span>
+      </div>
+      ${s.finished
+        ? '<div class="coach-success">🏆 Bravo ! Tous les objectifs de cet exercice sont validés !</div>'
+        : `<p class="coach-body">${ex.goal}</p>`
+      }
+      <ul class="coach-obj-list">${itemsHtml}</ul>
+      <div class="coach-actions">
+        <button class="micro-btn" id="coach-restart">↻ Recommencer</button>
+        <button class="micro-btn" id="coach-open-catalog">🎓 Autres exercices</button>
+        <button class="${s.finished ? 'import-btn' : 'micro-btn'}" id="coach-quit">${s.finished ? 'Terminer' : 'Quitter'}</button>
+      </div>
+    `;
+
+    this.hudEl.querySelector('#coach-restart').addEventListener('click', () => this.startExercise(ex.id));
+    this.hudEl.querySelector('#coach-open-catalog').addEventListener('click', () => {
+      this.activeTab = 'exercises';
+      this.renderCatalog();
+      this.modal.classList.remove('hidden');
+    });
+    this.hudEl.querySelector('#coach-quit').addEventListener('click', () => this.stopSession());
+  }
+
+  stopSession() {
+    this._clearSpotlight();
+    if (this._checkTimer) {
+      clearInterval(this._checkTimer);
+      this._checkTimer = null;
+    }
+    this.activeSession = null;
+    if (this.hudEl) {
+      this.hudEl.classList.add('hidden');
+    }
+  }
+}

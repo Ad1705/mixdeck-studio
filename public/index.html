@@ -50,7 +50,10 @@
         <button id="btn-keybindings" class="top-btn" title="Configurer les raccourcis clavier de chaque bouton (AZERTY par défaut)">
           <span>⌨️</span> Raccourcis
         </button>
-        <button id="btn-help" class="top-btn primary-outline" title="Guide d'entraînement au mixage">
+        <button id="btn-academy" class="top-btn academy-open-btn" title="Tutoriels guidés par modèle de platine & Exercices pratiques notés en direct">
+          <span>🎓</span> Académie
+        </button>
+        <button id="btn-help" class="top-btn primary-outline" title="Guide rapide de transition">
           <span>?</span> Guide
         </button>
       </div>
@@ -580,6 +583,38 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- Floating Coach HUD (during active Tutorial or Exercise) -->
+    <aside id="coach-hud" class="coach-hud hidden" aria-live="polite"></aside>
+
+    <!-- ==================== DJ ACADEMY MODAL (TUTORIALS & EXERCISES) ==================== -->
+    <div id="academy-modal" class="modal-backdrop hidden">
+      <div class="modal-card academy-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>🎓 Académie DJ — Tutoriels par Platine &amp; Exercices Pratiques</h2>
+            <span id="academy-progress-summary" class="sc-conn-badge connected">Progression : 0/4 tutoriels · 0/8 exercices</span>
+          </div>
+          <button id="btn-close-academy" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body academy-modal-body">
+          <div class="academy-toolbar">
+            <div class="keys-tabs">
+              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (4 platines)</button>
+              <button class="keys-tab-btn academy-tab-btn" data-tab="exercises">🎯 Exercices pratiques (8 défis)</button>
+            </div>
+            <div class="academy-model-filters">
+              <button class="lib-filter-btn academy-model-pill active" data-model="all">Tous</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="minimal">🌱 Minimal</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="club">🎧 Club</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="performance">🔥 Perf</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="pro">⚡ Pro</button>
+            </div>
+          </div>
+          <div id="academy-content" class="academy-grid"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== STEMS IA (DEMUCS) INFO MODAL ==================== -->
     <div id="stems-ai-modal" class="modal-backdrop hidden">

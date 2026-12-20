@@ -15,6 +15,7 @@ import { WaveformRenderer } from './ui/WaveformRenderer.js';
 import { VUMeter } from './ui/VUMeter.js';
 import { LibraryUI } from './ui/LibraryUI.js';
 import { KeyBindingManager } from './ui/KeyBindingManager.js';
+import { AcademyManager } from './ui/AcademyManager.js';
 
 class MixDeckApp {
   constructor() {
@@ -101,6 +102,7 @@ class MixDeckApp {
     this._bindSetlistModal();
     this._bindAutoMix();
     this._bindStemsAiModal();
+    this.academy = new AcademyManager(this);
 
     // Unlock Web Audio on first user gesture
     const unlock = () => {
@@ -584,14 +586,17 @@ class MixDeckApp {
     // Beatgrid Shift (◄ -10ms, 1 = set downbeat here, ► +10ms)
     document.getElementById(`${p}-grid-left`).addEventListener('click', () => {
       deck.shiftBeatgrid(-0.01);
+      this._academyGridShifted = true;
       this._saveDeckStateToCueStore(deckId);
     });
     document.getElementById(`${p}-grid-right`).addEventListener('click', () => {
       deck.shiftBeatgrid(0.01);
+      this._academyGridShifted = true;
       this._saveDeckStateToCueStore(deckId);
     });
     document.getElementById(`${p}-grid-set`).addEventListener('click', () => {
       deck.setBeatgridHere();
+      this._academyGridShifted = true;
       this._saveDeckStateToCueStore(deckId);
       this.showToast(`Platine ${deckId} : Beatgrid recalée sur la tête de lecture`);
     });
@@ -1160,6 +1165,8 @@ class MixDeckApp {
         this.showToast(MODEL_INFO[valid]);
       }
     };
+
+    this.setDeckModel = applyModel;
 
     let saved = 'club';
     try {

@@ -62,6 +62,9 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
   - **Pré-écoute Casque (PFL)** par voie avec balance `CUE/MST`, volume casque et mode **SPLIT MONO** (Master à gauche, Pré-écoute à droite pour câble splitter DJ).
   - **Rack Beat FX** assignable (Platine A, Platine B ou Master) : *Echo (Delay synchro BPM)*, *Reverb*, *Flanger*, *Bitcrusher*, *Auto-Filter*.
   - **4 Pads Sampler DJ** : *Airhorn*, *Riser*, *Sub Drop*, *Laser*.
+- **🎓 Académie DJ (Apprentissage interactif)** :
+  - **4 Tutoriels guidés** (1 par modèle de platine : *Minimaliste*, *Club*, *Performance*, *Pro Studio*) avec **surlignage Spotlight** en direct sur chaque bouton de la console.
+  - **8 Exercices pratiques progressifs** (*Beatmatching*, *Bass Swap*, *Boucle + Filtre HPF*, *Sortie Echo + Kill*, *Mashup Stems*, *Slip Mode & Beat Jump*, *Défi Calage à l'oreille en Mode Aveugle*, *Préparation Harmonique Camelot*) avec **validation en temps réel** et sauvegarde de votre progression.
 - **Mode Entraînement & Enregistrement** :
   - **Indicateur de Phase A/B** pour apprendre à aligner les kicks.
   - **Mode Aveugle (🎧)** qui masque les BPM, la grille rythmique et désactive `SYNC` pour s'entraîner 100% à l'oreille.
