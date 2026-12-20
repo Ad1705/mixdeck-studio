@@ -98,6 +98,9 @@ class MixDeckApp {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
 
+    // Start server lifecycle heartbeat (auto-stops local server cleanly when last app window closes)
+    this._startClientHeartbeat();
+
     // Load saved Cue Store, then auto-load 2 starter tracks
     this._loadCueStore().finally(() => {
       this._preloadStarterDecks();
@@ -105,6 +108,39 @@ class MixDeckApp {
 
     // Start 60fps UI animation loop
     this._startLoop();
+  }
+
+  _startClientHeartbeat() {
+    const tabId = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const ping = () => {
+      fetch('/api/client/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tabId }),
+        keepalive: true,
+      }).catch(() => {});
+    };
+
+    ping();
+    setInterval(ping, 3000);
+
+    let byeSent = false;
+    const sendBye = () => {
+      if (byeSent) return;
+      byeSent = true;
+      const payload = JSON.stringify({ tabId });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/client/bye', new Blob([payload], { type: 'application/json' }));
+      } else {
+        fetch('/api/client/bye', { method: 'POST', body: payload, keepalive: true }).catch(() => {});
+      }
+    };
+
+    window.addEventListener('pagehide', sendBye);
+    window.addEventListener('beforeunload', sendBye);
   }
 
   // ==================== PERSISTENT CUE & BEATGRID STORAGE ====================

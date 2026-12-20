@@ -59,7 +59,7 @@ fi
 # 2. Sinon, choisir automatiquement un port libre et démarrer server.py en arrière-plan
 if [[ -z "${CHOSEN_PORT}" ]]; then
   CHOSEN_PORT="$(find_free_port "${PORT:-8080}")"
-  nohup python3 "${APP_DIR}/server.py" "${CHOSEN_PORT}" --no-open >"${LOG_FILE}" 2>&1 &
+  nohup python3 "${APP_DIR}/server.py" "${CHOSEN_PORT}" --no-open --auto-exit "--port-file=${PORT_FILE}" >"${LOG_FILE}" 2>&1 &
   echo "${CHOSEN_PORT}" > "${PORT_FILE}"
 
   for _ in $(seq 1 40); do

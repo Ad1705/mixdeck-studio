@@ -81,7 +81,7 @@ def ensure_server_running() -> int:
 
     log_fp = open(LOG_FILE, "w", encoding="utf-8", errors="ignore")
     subprocess.Popen(
-        [python_exe, str(APP_DIR / "server.py"), str(port), "--no-open"],
+        [python_exe, str(APP_DIR / "server.py"), str(port), "--no-open", "--auto-exit", f"--port-file={PORT_FILE}"],
         cwd=str(APP_DIR),
         stdout=log_fp,
         stderr=log_fp,

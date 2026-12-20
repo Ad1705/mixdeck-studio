@@ -16,11 +16,13 @@ import mimetypes
 import os
 import socketserver
 import sys
+import tempfile
 import threading
+import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 from aiff_converter import aiff_file_to_wav_bytes
 from audius_client import AudiusClient, AudiusError
@@ -42,6 +44,74 @@ SC_CLIENT = SoundCloudClient(BASE_DIR / ".soundcloud_config.json")
 AUDIUS_CLIENT = AudiusClient()
 STEMS_ENGINE = StemsEngine(BASE_DIR)
 ACTIVE_PORT = 8080
+
+# Client lifecycle tracker for --auto-exit (stops server cleanly when last app window closes)
+_CLIENTS_LOCK = threading.Lock()
+_ACTIVE_CLIENTS: Dict[str, float] = {}
+_HAD_ANY_CLIENT = False
+_EMPTY_SINCE: Optional[float] = None
+_SERVER_START_TIME = time.time()
+
+
+def _client_ping(tab_id: str) -> None:
+    global _HAD_ANY_CLIENT, _EMPTY_SINCE
+    if not tab_id:
+        return
+    with _CLIENTS_LOCK:
+        _ACTIVE_CLIENTS[tab_id] = time.time()
+        _HAD_ANY_CLIENT = True
+        _EMPTY_SINCE = None
+
+
+def _client_bye(tab_id: str) -> None:
+    global _EMPTY_SINCE
+    if not tab_id:
+        return
+    with _CLIENTS_LOCK:
+        _ACTIVE_CLIENTS.pop(tab_id, None)
+        if _HAD_ANY_CLIENT and not _ACTIVE_CLIENTS and _EMPTY_SINCE is None:
+            _EMPTY_SINCE = time.time()
+
+
+def _start_auto_exit_watchdog(httpd, port_file: Optional[Path] = None) -> None:
+    """Arrête proprement le serveur quelques secondes après la fermeture de la dernière fenêtre."""
+    def watch():
+        global _EMPTY_SINCE
+        while True:
+            time.sleep(0.8)
+            now = time.time()
+            should_stop = False
+            with _CLIENTS_LOCK:
+                # Expire tabs that stopped pinging (e.g., browser crash) after 10s
+                stale = [tid for tid, ts in _ACTIVE_CLIENTS.items() if now - ts > 10.0]
+                for tid in stale:
+                    _ACTIVE_CLIENTS.pop(tid, None)
+
+                if _HAD_ANY_CLIENT:
+                    if not _ACTIVE_CLIENTS:
+                        if _EMPTY_SINCE is None:
+                            _EMPTY_SINCE = now
+                        elif now - _EMPTY_SINCE >= 4.0:
+                            # Grace period elapsed (no reload reconnected) -> shutdown!
+                            should_stop = True
+                    else:
+                        _EMPTY_SINCE = None
+                elif now - _SERVER_START_TIME > 60.0:
+                    # Browser never connected within 60s -> exit cleanly
+                    should_stop = True
+
+            if should_stop:
+                sys.stderr.write("[MixDeck] Fenêtre fermée — arrêt automatique du serveur local.\n")
+                if port_file and port_file.is_file():
+                    try:
+                        if port_file.read_text(encoding="utf-8").strip() == str(ACTIVE_PORT):
+                            port_file.unlink()
+                    except OSError:
+                        pass
+                httpd.shutdown()
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
 
 _CUES_LOCK = threading.Lock()
 
@@ -392,6 +462,24 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json({"error": f"Erreur Stems IA : {e}"}, status=500)
             return
 
+        if path == "/api/client/ping":
+            try:
+                body = self._read_json_body()
+                _client_ping(str(body.get("tabId") or "default"))
+            except Exception:
+                _client_ping("default")
+            self._send_json({"ok": True})
+            return
+
+        if path == "/api/client/bye":
+            try:
+                body = self._read_json_body()
+                _client_bye(str(body.get("tabId") or "default"))
+            except Exception:
+                _client_bye("default")
+            self._send_json({"ok": True})
+            return
+
         self.send_error(404, "Unknown API endpoint")
 
     def _handle_local_tracks(self):
@@ -518,6 +606,9 @@ if (window.opener) {{
 </script></body></html>"""
 
     def log_message(self, format, *args):
+        # Silence noisy 3s heartbeat logs to keep output readable
+        if args and "/api/client/ping" in str(args[0]):
+            return
         sys.stderr.write(f"[MixDeck] {self.address_string()} - {format % args}\n")
 
 
@@ -527,14 +618,20 @@ class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def main():
-    global ACTIVE_PORT
+    global ACTIVE_PORT, _SERVER_START_TIME
+    _SERVER_START_TIME = time.time()
     port = int(os.environ.get("PORT", "8080"))
     no_open = "--no-open" in sys.argv
+    auto_exit = "--auto-exit" in sys.argv
+    port_file: Optional[Path] = None
+
     for arg in sys.argv[1:]:
         if arg.isdigit():
             port = int(arg)
-    ACTIVE_PORT = port
+        elif arg.startswith("--port-file="):
+            port_file = Path(arg.split("=", 1)[1])
 
+    ACTIVE_PORT = port
     TRACKS_DIR.mkdir(exist_ok=True)
 
     with ReusableTCPServer(("127.0.0.1", port), DJRequestHandler) as httpd:
@@ -544,6 +641,9 @@ def main():
         print(f"  Ouvrez dans votre navigateur : {url}")
         print(f"  Dossier pistes locales       : {TRACKS_DIR}")
         print("  Support USB + Rekordbox (PDB / Plus / XML / AIFF)")
+        if auto_exit:
+            print("  Arrêt automatique actif à la fermeture de la fenêtre")
+            _start_auto_exit_watchdog(httpd, port_file)
         print("  Appuyez sur Ctrl+C pour arrêter")
         print("==================================================")
         if not no_open:
