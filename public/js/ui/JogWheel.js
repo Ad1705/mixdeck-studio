@@ -24,6 +24,8 @@ export class JogWheel {
     this._baseCache = document.createElement('canvas');
     this._baseCacheSize = 0;
     this._lastDrawSig = '';
+    this.artworkImg = null;
+    this.showArtwork = true;
 
     this._resize();
     this._bindEvents();
@@ -32,6 +34,23 @@ export class JogWheel {
   setVinylMode(enabled) {
     this.vinylMode = Boolean(enabled);
     this._lastDrawSig = '';
+  }
+
+  setArtworkUrl(url) {
+    if (!url) {
+      this.artworkImg = null;
+      this._lastDrawSig = '';
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      this.artworkImg = img;
+      this._lastDrawSig = '';
+    };
+    img.onerror = () => {
+      this.artworkImg = null;
+    };
+    img.src = url;
   }
 
   _resize() {
@@ -195,7 +214,8 @@ export class JogWheel {
     }
 
     const bpmStr = hasBuf ? (blindMode ? '---' : deck.getEffectiveBpm().toFixed(1)) : '';
-    const sig = `${hasBuf}|${Math.round(this.angle * 100)}|${bpmStr}|${deck.isPlaying}|${deck.loopActive}:${deck.loopBeats}|${deck.reverseHold}|${this.vinylMode}|${this._mode}`;
+    const hasArt = Boolean(this.showArtwork && this.artworkImg && this.artworkImg.complete);
+    const sig = `${hasBuf}|${Math.round(this.angle * 100)}|${bpmStr}|${deck.isPlaying}|${deck.loopActive}:${deck.loopBeats}|${deck.reverseHold}|${this.vinylMode}|${this._mode}|${hasArt}`;
     if (sig === this._lastDrawSig) return;
     this._lastDrawSig = sig;
 
@@ -267,12 +287,28 @@ export class JogWheel {
     ctx.fill();
     ctx.restore();
 
-    // 5. Center CDJ LCD Hub
+    // 5. Center CDJ LCD Hub (with optional rotating Album Artwork from ID3/FLAC)
     const hubR = platterR * 0.42;
+    ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
     ctx.fillStyle = '#0d111a';
     ctx.fill();
+
+    if (hasArt) {
+      ctx.clip();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.angle);
+      ctx.drawImage(this.artworkImg, -hubR, -hubR, hubR * 2, hubR * 2);
+      ctx.rotate(-this.angle);
+      // Translucent dark veil so BPM stays crystal clear over bright album covers
+      ctx.fillStyle = 'rgba(7, 10, 18, 0.58)';
+      ctx.fillRect(-hubR, -hubR, hubR * 2, hubR * 2);
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = deck.isPlaying ? this.accent : 'rgba(255,255,255,0.2)';
     ctx.stroke();

@@ -42,6 +42,7 @@ export class WaveformRenderer {
     this.deckB = deckB;
 
     this.visibleSeconds = 8.0;
+    this.showStructure = true;
 
     // Offscreen static overview caches (rebuilt only on track load or resize)
     this._ovCacheA = { canvas: document.createElement('canvas'), analysis: null, w: 0, h: 0 };
@@ -425,6 +426,24 @@ export class WaveformRenderer {
       const x2 = (deck.loopEnd / deck.duration) * w;
       ctx.fillStyle = 'rgba(0, 230, 118, 0.25)';
       ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+    }
+
+    // 3b. Auto-Structure phase strip (INTRO / DROP / BREAK / OUTRO)
+    if (this.showStructure && Array.isArray(deck.analysis.sections) && deck.analysis.sections.length > 0) {
+      ctx.font = '800 8px "JetBrains Mono", monospace';
+      for (const sec of deck.analysis.sections) {
+        const sx = (sec.time / deck.duration) * w;
+        const ex = (sec.end / deck.duration) * w;
+        const sw = Math.max(2, ex - sx);
+        ctx.fillStyle = sec.color;
+        ctx.globalAlpha = 0.72;
+        ctx.fillRect(sx, 0, sw, 3);
+        if (sw > 30) {
+          ctx.globalAlpha = 0.85;
+          ctx.fillText(sec.label, sx + 3, 11);
+        }
+      }
+      ctx.globalAlpha = 1;
     }
 
     // 4. Cue & Hot Cue pins

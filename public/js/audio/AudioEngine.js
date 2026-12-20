@@ -51,6 +51,8 @@ export class AudioEngine {
     this.analyserR.fftSize = 512;
     this._vuL = new Float32Array(512);
     this._vuR = new Float32Array(512);
+    this._fftBins = new Uint8Array(this.analyserL.frequencyBinCount);
+    this._specOut = { low: 0, mid: 0, high: 0, peak: 0 };
     this._masterMeterOut = { left: 0, right: 0 };
     this._hasUserUnlocked = false;
     this.ctx.onstatechange = () => {
@@ -62,12 +64,29 @@ export class AudioEngine {
     this.splitter.connect(this.analyserL, 0);
     this.splitter.connect(this.analyserR, 1);
 
-    // Recording destination (always records clean stereo Master!)
+    // Recording destination (WebM fallback + optional AudioWorklet lossless WAV PCM tap)
     this.recordDest = this.ctx.createMediaStreamDestination();
     this.limiter.connect(this.recordDest);
     this.mediaRecorder = null;
     this.recordedChunks = [];
     this.isRecording = false;
+    this._recordingMode = 'webm'; // 'wav' | 'webm'
+    this._wavTapNode = null;
+    this._wavChunksL = [];
+    this._wavChunksR = [];
+    this._wavResolveStop = null;
+
+    // Dual Audio Output Routing (Master + dedicated Headphone Cue device via setSinkId)
+    this.cueStreamDest = this.ctx.createMediaStreamDestination();
+    this.cueBus.connect(this.cueStreamDest);
+    this._cueSinkEl = document.createElement('audio');
+    this._cueSinkEl.autoplay = true;
+    this._cueSinkEl.srcObject = this.cueStreamDest.stream;
+    this._cueSinkEl.muted = true;
+    this.dualCueActive = false;
+    this.masterSinkId = '';
+    this.cueSinkId = '';
+    this.workletReady = false;
 
     // Output Monitoring Router (Normal Stereo Mix vs Split Mono PFL)
     this.splitMono = false;
@@ -98,6 +117,108 @@ export class AudioEngine {
     this.crossfaderReverse = false;
     this._applyCrossfader();
     this._applyFxRouting();
+
+    // Load Key Lock + WAV Recorder AudioWorklets asynchronously (zero-crash fallback if unsupported)
+    this._initWorklets();
+  }
+
+  async _initWorklets() {
+    if (!this.ctx.audioWorklet) return;
+    try {
+      await this.ctx.audioWorklet.addModule('js/audio/KeyLockWorklet.js');
+      const klA = new AudioWorkletNode(this.ctx, 'keylock-processor', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      const klB = new AudioWorkletNode(this.ctx, 'keylock-processor', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      this.deckA.attachKeyLockNode(klA);
+      this.deckB.attachKeyLockNode(klB);
+
+      const tap = new AudioWorkletNode(this.ctx, 'wav-tap-processor', { numberOfInputs: 1, numberOfOutputs: 0 });
+      this.limiter.connect(tap);
+      tap.port.onmessage = (e) => {
+        const d = e.data;
+        if (!d) return;
+        if (d.l && d.r) {
+          this._wavChunksL.push(d.l);
+          this._wavChunksR.push(d.r);
+        }
+        if (d.done && this._wavResolveStop) {
+          const resolve = this._wavResolveStop;
+          this._wavResolveStop = null;
+          const blob = this._encodeWavChunks(this._wavChunksL, this._wavChunksR, this.ctx.sampleRate);
+          this._wavChunksL = [];
+          this._wavChunksR = [];
+          resolve({ blob, ext: 'wav' });
+        }
+      };
+      this._wavTapNode = tap;
+      this.workletReady = true;
+    } catch (err) {
+      console.warn('[MixDeck AudioWorklet fallback]', err);
+    }
+  }
+
+  _encodeWavChunks(chunksL, chunksR, sampleRate) {
+    let totalSamples = 0;
+    for (const c of chunksL) totalSamples += c.length;
+    const dataSize = totalSamples * 4; // stereo 16-bit
+    const buf = new ArrayBuffer(44 + dataSize);
+    const dv = new DataView(buf);
+    const wStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    wStr(0, 'RIFF');
+    dv.setUint32(4, 36 + dataSize, true);
+    wStr(8, 'WAVE');
+    wStr(12, 'fmt ');
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, 2, true);
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * 4, true);
+    dv.setUint16(32, 4, true);
+    dv.setUint16(34, 16, true);
+    wStr(36, 'data');
+    dv.setUint32(40, dataSize, true);
+
+    let p = 44;
+    for (let k = 0; k < chunksL.length; k++) {
+      const l = chunksL[k];
+      const r = chunksR[k];
+      for (let i = 0; i < l.length; i++) {
+        const sl = Math.max(-1, Math.min(1, l[i]));
+        const sr = Math.max(-1, Math.min(1, r[i]));
+        dv.setInt16(p, sl < 0 ? sl * 0x8000 : sl * 0x7fff, true);
+        dv.setInt16(p + 2, sr < 0 ? sr * 0x8000 : sr * 0x7fff, true);
+        p += 4;
+      }
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  async setMasterOutputDevice(deviceId) {
+    this.masterSinkId = deviceId || '';
+    if (typeof this.ctx.setSinkId === 'function') {
+      await this.ctx.setSinkId(this.masterSinkId);
+      return true;
+    }
+    return false;
+  }
+
+  async setCueOutputDevice(deviceId) {
+    this.cueSinkId = deviceId || '';
+    if (!this.cueSinkId) {
+      this.dualCueActive = false;
+      this._cueSinkEl.muted = true;
+      this._updateMonitoringGains();
+      return true;
+    }
+    if (typeof this._cueSinkEl.setSinkId === 'function') {
+      await this._cueSinkEl.setSinkId(this.cueSinkId);
+      this._cueSinkEl.muted = false;
+      this._cueSinkEl.volume = Math.max(0, Math.min(1, this.cueVolume));
+      try { await this._cueSinkEl.play(); } catch (_) {}
+      this.dualCueActive = true;
+      this._updateMonitoringGains();
+      return true;
+    }
+    return false;
   }
 
   async resume() {
@@ -156,6 +277,16 @@ export class AudioEngine {
   _updateMonitoringGains() {
     const now = this.ctx.currentTime;
     const anyPfl = (this.deckA && this.deckA.pflActive) || (this.deckB && this.deckB.pflActive);
+
+    if (this.dualCueActive) {
+      // Dedicated hardware headphone card active -> Master stays 100% clean stereo on speakers!
+      this.splitMasterOutGain.gain.setTargetAtTime(0, now, 0.015);
+      this.splitCueOutGain.gain.setTargetAtTime(0, now, 0.015);
+      this.normalMasterOut.gain.setTargetAtTime(1.0, now, 0.015);
+      this.normalCueOut.gain.setTargetAtTime(0.0, now, 0.015);
+      this._cueSinkEl.volume = Math.max(0, Math.min(1, this.cueVolume));
+      return;
+    }
 
     if (this.splitMono) {
       // Mute stereo direct path, enable L=Master / R=Cue split
@@ -450,10 +581,41 @@ export class AudioEngine {
     return out;
   }
 
-  startRecording() {
-    if (this.isRecording) return false;
-    if (typeof MediaRecorder === 'undefined') return false;
+  getSpectrumBands() {
+    const out = this._specOut;
+    if (!this.deckA.isPlaying && !this.deckB.isPlaying) {
+      out.low = 0; out.mid = 0; out.high = 0; out.peak = 0;
+      return out;
+    }
+    this.analyserL.getByteFrequencyData(this._fftBins);
+    const n = this._fftBins.length;
+    let low = 0, mid = 0, high = 0;
+    const b1 = Math.max(2, Math.floor(n * 0.06));
+    const b2 = Math.max(b1 + 2, Math.floor(n * 0.35));
+    for (let i = 0; i < b1; i++) low += this._fftBins[i];
+    for (let i = b1; i < b2; i++) mid += this._fftBins[i];
+    for (let i = b2; i < n; i++) high += this._fftBins[i];
+    out.low = Math.min(1, (low / (b1 * 255)) * 1.15);
+    out.mid = Math.min(1, (mid / ((b2 - b1) * 255)) * 1.35);
+    out.high = Math.min(1, (high / ((n - b2) * 255)) * 1.8);
+    out.peak = Math.max(out.low, out.mid, out.high);
+    return out;
+  }
 
+  startRecording(preferWav = true) {
+    if (this.isRecording) return false;
+
+    if (preferWav && this._wavTapNode) {
+      this._wavChunksL = [];
+      this._wavChunksR = [];
+      this._recordingMode = 'wav';
+      this._wavTapNode.port.postMessage({ cmd: 'start' });
+      this.isRecording = true;
+      return true;
+    }
+
+    if (typeof MediaRecorder === 'undefined') return false;
+    this._recordingMode = 'webm';
     this.recordedChunks = [];
     const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
@@ -471,8 +633,18 @@ export class AudioEngine {
   }
 
   stopRecording() {
+    if (!this.isRecording) return Promise.resolve(null);
+    this.isRecording = false;
+
+    if (this._recordingMode === 'wav' && this._wavTapNode) {
+      return new Promise((resolve) => {
+        this._wavResolveStop = resolve;
+        this._wavTapNode.port.postMessage({ cmd: 'stop' });
+      });
+    }
+
     return new Promise((resolve) => {
-      if (!this.isRecording || !this.mediaRecorder) {
+      if (!this.mediaRecorder) {
         resolve(null);
         return;
       }
@@ -480,8 +652,7 @@ export class AudioEngine {
         const type = this.mediaRecorder.mimeType || 'audio/webm';
         const blob = new Blob(this.recordedChunks, { type });
         this.recordedChunks = [];
-        this.isRecording = false;
-        resolve(blob);
+        resolve({ blob, ext: 'webm' });
       };
       this.mediaRecorder.stop();
     });

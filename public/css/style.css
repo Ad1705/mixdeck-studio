@@ -77,8 +77,8 @@ html, body {
   background: linear-gradient(180deg, #161b29 0%, #0f131e 100%);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  padding: 6px 12px;
-  gap: 12px;
+  padding: 6px 10px;
+  gap: 8px;
 }
 
 .brand {
@@ -135,9 +135,10 @@ html, body {
   color: var(--text-primary);
   border: 1px solid rgba(0, 229, 255, 0.4);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 4px 7px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   outline: none;
   transition: border-color 0.15s, background 0.15s;
@@ -174,7 +175,7 @@ html, body {
 
 .phase-track {
   position: relative;
-  width: 120px;
+  width: 84px;
   height: 10px;
   background: #161c2c;
   border-radius: 5px;
@@ -206,23 +207,24 @@ html, body {
 .phase-status {
   font-size: 9px;
   font-weight: 700;
-  min-width: 72px;
+  min-width: 60px;
   text-align: right;
   color: var(--text-secondary);
   font-family: var(--font-mono);
+  white-space: nowrap;
 }
 
 .topbar-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .top-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 8px;
+  padding: 5px 7px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
   background: #1a2133;
@@ -1455,15 +1457,35 @@ html, body {
   letter-spacing: 0.5px;
 }
 
-/* Sampler Bar */
+/* Sampler Bar (4 classiques + 4 club personnalisables) */
 .sampler-bar {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 4px;
   background: var(--bg-inset);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
   padding: 5px 7px;
+}
+
+.sampler-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sampler-row .section-tag {
+  min-width: 44px;
+}
+
+.sample-pad.has-custom {
+  border-color: var(--green);
+  color: #b9f6ca;
+  background: rgba(0, 230, 118, 0.14);
+}
+
+.sample-pad.drag-over {
+  outline: 1.5px dashed var(--accent-a);
 }
 
 .sample-pad {
@@ -3229,6 +3251,298 @@ kbd {
   .deck-a { order: 1; }
   .deck-b { order: 3; }
   .guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+   MODULAR OPTIONAL FEATURES (ON/OFF VISIBILITY, OPTIONS MODAL, COACH, PLANNER, NIGHT MODE)
+   ============================================================================ */
+
+/* Feature ON/OFF visibility gates */
+.dj-app[data-feat-keylock="off"] .keylock-pill { display: none !important; }
+.dj-app[data-feat-customsamplerandroll="off"] .roll-toggle-btn,
+.dj-app[data-feat-customsamplerandroll="off"] .sampler-row-ext { display: none !important; }
+.dj-app[data-feat-smartfader="off"] .smartfader-btn { display: none !important; }
+.dj-app[data-feat-mixcoach="off"] #btn-mix-coach { display: none !important; }
+.dj-app[data-feat-autocues="off"] .autocue-btn { display: none !important; }
+.dj-app[data-feat-setplanner="off"] #btn-set-planner { display: none !important; }
+.dj-app[data-feat-crowdmeter="off"] #crowd-meter-bar { display: none !important; }
+.dj-app[data-feat-partyvisualizer="off"] #btn-party-viz { display: none !important; }
+
+.keylock-pill.active {
+  background: rgba(0, 230, 118, 0.22) !important;
+  border-color: var(--green) !important;
+  color: #69f0ae !important;
+}
+
+.roll-toggle-btn.active {
+  background: rgba(255, 235, 59, 0.22);
+  border-color: #ffeb3b;
+  color: #ffeb3b;
+}
+
+.smartfader-btn.active {
+  background: rgba(0, 229, 255, 0.26);
+  border-color: var(--accent-a);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+}
+
+.hotcues-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.autocue-btn {
+  padding: 2px 6px;
+  font-size: 9px;
+  border-color: rgba(255, 171, 0, 0.45);
+  color: #ffd54f;
+}
+
+.coach-score-btn {
+  border-color: rgba(255, 171, 0, 0.45);
+  color: #ffd54f;
+}
+
+.viz-open-btn {
+  border-color: rgba(204, 15, 224, 0.5);
+  color: #f3a8ff;
+}
+
+.options-open-btn {
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+.planner-open-btn {
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.planner-open-btn:hover {
+  background: rgba(56, 189, 248, 0.25);
+  color: #ffffff;
+}
+
+/* Dancefloor Crowd Energy Meter */
+.crowd-meter-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+
+.crowd-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  background: #171e2f;
+  overflow: hidden;
+}
+
+.crowd-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--green);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.crowd-val {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-primary);
+  min-width: 28px;
+  text-align: right;
+}
+
+.crowd-state {
+  font-size: 9px;
+  font-weight: 800;
+  color: #ffd54f;
+  white-space: nowrap;
+}
+
+/* Options & Feature Toggle Cards */
+.options-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.feature-toggle-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #131826;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.feature-toggle-card.is-on {
+  border-color: rgba(0, 230, 118, 0.45);
+  background: rgba(0, 230, 118, 0.06);
+}
+
+.feature-toggle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.feature-toggle-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.feature-switch-input {
+  display: none;
+}
+
+.feature-switch-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.feature-toggle-card.is-on .feature-switch-pill {
+  background: rgba(0, 230, 118, 0.25);
+  border-color: var(--green);
+  color: #69f0ae;
+}
+
+.feature-toggle-desc {
+  font-size: 10px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+}
+
+/* Mix Coach Report Modal */
+.coach-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.coach-kpi {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+}
+
+.coach-kpi strong {
+  font-size: 20px;
+}
+
+.coach-kpi span {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.coach-ev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  background: #141a29;
+  border-left: 3px solid var(--border-strong);
+}
+
+.coach-ev-good { border-left-color: var(--green); }
+.coach-ev-warn { border-left-color: var(--amber); }
+.coach-ev-bad { border-left-color: var(--red); }
+
+/* Set Planner Energy Curve */
+.planner-canvas {
+  width: 100%;
+  height: 110px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.planner-link {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+}
+
+.planner-link.ok {
+  background: rgba(0, 230, 118, 0.18);
+  color: #69f0ae;
+}
+
+.planner-link.warn {
+  background: rgba(255, 171, 0, 0.18);
+  color: #ffd54f;
+}
+
+/* ==================== CLUB NIGHT MODE (LOW-GLARE DARK ROOM THEME) ==================== */
+body.club-night-mode {
+  --bg-main: #030305;
+  --bg-panel: #0a080c;
+  --bg-panel-alt: #100c12;
+  --bg-inset: #060508;
+  --text-primary: #d8c8c0;
+  --text-secondary: #988680;
+  --text-muted: #665854;
+  --accent-a: #ff7043;
+  --accent-a-dim: rgba(255, 112, 67, 0.18);
+  --accent-b: #ffab00;
+  --accent-b-dim: rgba(255, 171, 0, 0.18);
+  filter: brightness(0.86) contrast(1.06);
+}
+
+body.club-night-mode .deck,
+body.club-night-mode .mixer,
+body.club-night-mode .topbar {
+  background: #0a070b !important;
+  border-color: rgba(255, 112, 67, 0.18) !important;
+}
+
+@media (max-width: 780px) {
+  .features-grid,
+  .coach-summary-grid {
     grid-template-columns: 1fr;
   }
 }

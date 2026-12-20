@@ -51,11 +51,23 @@ export class TrackAnalyzer {
       firstBeat = 0;
     }
 
+    // 4. Automatic Musical Key Detection (Krumhansl-Schmuckler Chromagram)
+    let detectedKey = hints.knownKey || '';
+    if ((!detectedKey || detectedKey === '—') && hints.detectKey !== false) {
+      detectedKey = TrackAnalyzer._detectMusicalKey(mono, sampleRate);
+    }
+
+    // 5. Structural Phrase Detection (Intro / Drop / Break / Outro) & Energy Score (1..10)
+    const { sections, energyScore } = TrackAnalyzer._detectStructureAndEnergy(overview, duration, bpm, firstBeat);
+
     return {
       duration,
       sampleRate,
       bpm: Math.round(bpm * 10) / 10,
       firstBeat,
+      detectedKey,
+      sections,
+      energyScore,
       detail,
       overview,
       binsPerSec: detailBins / Math.max(0.001, duration),
@@ -311,5 +323,171 @@ export class TrackAnalyzer {
       bpm: Math.round(bpm * 10) / 10,
       firstBeat: Number.isFinite(firstBeat) ? firstBeat : 0,
     };
+  }
+
+  /**
+   * Détection automatique de la tonalité musicale (chromagramme Goertzel + profils Krumhansl-Schmuckler).
+   * Retourne une tonalité standard ("Am", "Cm", "G", "F#m"...) directement compatible avec CamelotHelper.
+   */
+  static _detectMusicalKey(mono, sampleRate) {
+    if (mono.length < sampleRate * 4) return '';
+
+    const start = mono.length > sampleRate * 50 ? Math.floor(sampleRate * 12) : 0;
+    const targetSr = 5512;
+    const decim = Math.max(1, Math.floor(sampleRate / targetSr));
+    const effSr = sampleRate / decim;
+    const maxSamples = Math.min(mono.length - start, Math.floor(sampleRate * 35));
+    const decLen = Math.floor(maxSamples / decim);
+    if (decLen < 4096) return '';
+
+    const dec = new Float32Array(decLen);
+    for (let i = 0; i < decLen; i++) {
+      dec[i] = mono[start + i * decim];
+    }
+
+    const chroma = new Float64Array(12);
+    const frameSize = 2048;
+    const hop = 2048;
+    const maxFrames = Math.min(48, Math.floor((decLen - frameSize) / hop));
+    if (maxFrames < 1) return '';
+
+    const coeffs = new Float64Array(36);
+    for (let s = 0; s < 36; s++) {
+      const freq = 440 * Math.pow(2, (36 + s - 69) / 12);
+      const omega = (2 * Math.PI * freq) / effSr;
+      coeffs[s] = 2 * Math.cos(omega);
+    }
+
+    for (let f = 0; f < maxFrames; f++) {
+      const ofs = f * hop;
+      for (let s = 0; s < 36; s++) {
+        const coeff = coeffs[s];
+        let s1 = 0;
+        let s2 = 0;
+        for (let i = 0; i < frameSize; i += 2) {
+          const v = dec[ofs + i] + coeff * s1 - s2;
+          s2 = s1;
+          s1 = v;
+        }
+        const power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+        if (power > 0) chroma[s % 12] += Math.sqrt(power);
+      }
+    }
+
+    const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+    const MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+    const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+    let meanC = 0;
+    for (let i = 0; i < 12; i++) meanC += chroma[i];
+    meanC /= 12;
+    if (meanC < 1e-6) return '';
+
+    const corr = (profile, shift) => {
+      let meanP = 0;
+      for (let i = 0; i < 12; i++) meanP += profile[i];
+      meanP /= 12;
+      let num = 0, dC = 0, dP = 0;
+      for (let i = 0; i < 12; i++) {
+        const dc = chroma[(i + shift) % 12] - meanC;
+        const dp = profile[i] - meanP;
+        num += dc * dp;
+        dC += dc * dc;
+        dP += dp * dp;
+      }
+      return num / Math.sqrt(Math.max(1e-12, dC * dP));
+    };
+
+    let bestKey = 'Am';
+    let bestScore = -2;
+    for (let k = 0; k < 12; k++) {
+      const smaj = corr(MAJ, k);
+      if (smaj > bestScore) {
+        bestScore = smaj;
+        bestKey = NAMES[k];
+      }
+      const smin = corr(MIN, k);
+      if (smin > bestScore) {
+        bestScore = smin;
+        bestKey = `${NAMES[k]}m`;
+      }
+    }
+    return bestKey;
+  }
+
+  /**
+   * Détecte les 4 zones structurelles clés (INTRO / DROP / BREAK / OUTRO) et estime l'énergie (1..10).
+   */
+  static _detectStructureAndEnergy(overview, duration, bpm, firstBeat) {
+    if (!overview || !overview.total || duration < 16) {
+      return { sections: [], energyScore: 5 };
+    }
+    const bins = overview.length;
+    const total = overview.total;
+    const low = overview.low;
+    const beatSec = 60 / Math.max(60, Math.min(200, bpm || 124));
+    const snapBar = (sec) => {
+      const barSec = beatSec * 4;
+      const n = Math.max(0, Math.round((sec - firstBeat) / barSec));
+      return Math.max(0, Math.min(duration - 1, firstBeat + n * barSec));
+    };
+
+    const segs = 32;
+    const segE = new Float32Array(segs);
+    let globalAvg = 0;
+    for (let s = 0; s < segs; s++) {
+      const a = Math.floor((s / segs) * bins);
+      const b = Math.floor(((s + 1) / segs) * bins);
+      let sum = 0;
+      for (let i = a; i < b; i++) sum += total[i] * 0.65 + low[i] * 0.35;
+      segE[s] = sum / Math.max(1, b - a);
+      globalAvg += segE[s];
+    }
+    globalAvg /= segs;
+
+    const introT = Math.max(0, firstBeat || 0);
+
+    let dropSeg = 6;
+    let bestDropScore = -1e9;
+    for (let s = 3; s <= 20; s++) {
+      const jump = segE[s] - segE[Math.max(0, s - 2)];
+      const sc = segE[s] * 0.8 + jump * 1.1;
+      if (sc > bestDropScore) {
+        bestDropScore = sc;
+        dropSeg = s;
+      }
+    }
+    const dropT = snapBar((dropSeg / segs) * duration);
+
+    let breakSeg = Math.min(25, dropSeg + 6);
+    let lowest = 1e9;
+    for (let s = Math.min(22, dropSeg + 3); s <= 26; s++) {
+      if (segE[s] < lowest) {
+        lowest = segE[s];
+        breakSeg = s;
+      }
+    }
+    let breakT = snapBar((breakSeg / segs) * duration);
+    const outroT = snapBar(duration * 0.82);
+    const minGap = beatSec * 4;
+    if (breakT >= outroT - minGap) {
+      breakT = snapBar((dropT + outroT) * 0.5);
+    }
+    if (breakT <= dropT + minGap && outroT > dropT + minGap * 2) {
+      breakT = snapBar(dropT + minGap * 2);
+    }
+
+    const sections = [
+      { label: 'INTRO', time: introT, end: Math.max(introT + 2, dropT), color: '#00e5ff' },
+      { label: 'DROP', time: dropT, end: Math.max(dropT + 2, breakT), color: '#ff3b5c' },
+      { label: 'BREAK', time: breakT, end: Math.max(breakT + 2, outroT), color: '#ffab00' },
+      { label: 'OUTRO', time: outroT, end: duration, color: '#00e676' },
+    ];
+
+    const bpmNorm = Math.max(0, Math.min(1, ((bpm || 122) - 92) / 50));
+    const densNorm = Math.max(0, Math.min(1, globalAvg / 185));
+    const energyScore = Math.max(1, Math.min(10, Math.round(1 + (bpmNorm * 0.5 + densNorm * 0.5) * 9)));
+
+    return { sections, energyScore };
   }
 }

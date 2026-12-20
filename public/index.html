@@ -42,23 +42,32 @@
         <button id="btn-blind-mode" class="top-btn" title="Mode Aveugle : cache les BPM, la grille rythmique et désactive SYNC pour s'entraîner au calage purement à l'oreille">
           <span class="btn-icon">🎧</span> Aveugle
         </button>
-        <button id="btn-record" class="top-btn rec-btn" title="Enregistrer votre mix Master en audio">
+        <button id="btn-record" class="top-btn rec-btn" title="Enregistrer votre mix Master en audio (WAV + Tracklist horodatée si activé)">
           <span class="rec-dot"></span> <span id="rec-label">REC</span>
+        </button>
+        <button id="btn-mix-coach" class="top-btn coach-score-btn" title="Note de Mix en direct & Bilan de vos transitions (activable dans Options)">
+          <span>🏆</span> <span id="coach-score-val" class="mono">100</span>
+        </button>
+        <button id="btn-party-viz" class="top-btn viz-open-btn" title="Ouvrir le Visualiseur Soirée plein écran / 2e écran vidéoprojecteur réactif au beat">
+          <span>🎆</span>
         </button>
         <button id="btn-setlist" class="top-btn" title="Historique des morceaux joués pendant votre session (exportable en .txt)">
           <span>📜</span> Setlist <span id="setlist-count" class="setlist-count">0</span>
         </button>
-        <button id="btn-midi" class="top-btn midi-open-btn" title="Connecter un contrôleur DJ USB-MIDI (Pioneer DDJ-200 / DDJ-FLX4 / DDJ-400 / Hercules / Numark) + MIDI Learn 1 clic">
+        <button id="btn-midi" class="top-btn midi-open-btn" title="Connecter un contrôleur DJ USB-MIDI (Pioneer DDJ-200 / DDJ-FLX4 / DDJ-400 / Numark Mixtrack 3 / Hercules) + MIDI Learn 1 clic">
           <span>🎹</span> MIDI
         </button>
         <button id="btn-keybindings" class="top-btn" title="Configurer les raccourcis clavier de chaque bouton (AZERTY par défaut)">
-          <span>⌨️</span> Raccourcis
+          <span>⌨️</span> Clavier
         </button>
         <button id="btn-academy" class="top-btn academy-open-btn" title="Tutoriels guidés par modèle de platine & Exercices pratiques notés en direct">
           <span>🎓</span> Académie
         </button>
+        <button id="btn-options" class="top-btn options-open-btn" title="Activer / désactiver toutes les fonctionnalités optionnelles, Double sortie Casque, Mode Nuit & Plein Écran">
+          <span>⚙️</span> Options
+        </button>
         <button id="btn-help" class="top-btn primary-outline" title="Guide rapide de transition">
-          <span>?</span> Guide
+          <span>?</span>
         </button>
       </div>
     </header>
@@ -136,6 +145,7 @@
               <button class="mode-pill" id="a-brake-btn" title="Effet frein vinyle à la pause">BRAKE</button>
               <button class="mode-pill" id="a-rev-btn" title="Maintenir pour lire à l'envers (Censor)">REV</button>
               <button class="mode-pill active" id="a-quant-btn" title="Quantize : cale automatiquement les Hot Cues et boucles sur la grille rythmique">Q</button>
+              <button class="mode-pill keylock-pill" id="a-keylock-btn" title="Master Tempo / Key Lock : garde la tonalité et les voix intactes quand vous changez le BPM">MT</button>
               <button class="mode-pill slip-pill" id="a-slip-btn" title="Slip Mode : la piste continue en arrière-plan pendant un scratch, un Reverse ou une boucle">SLIP</button>
               <div class="bpm-tools">
                 <button class="micro-btn" id="a-bpm-half" title="Diviser le BPM par 2">÷2</button>
@@ -171,6 +181,7 @@
             <button class="loop-btn" data-beats="8">8</button>
           </div>
           <div class="loop-manual-group">
+            <button class="loop-btn roll-toggle-btn" id="a-loop-roll-btn" title="Mode Loop Roll : maintenir ¼–8 pour boucler temporairement en Slip Mode et retomber sur le temps au relâchement">ROLL</button>
             <button class="loop-btn" id="a-loop-in" title="Début de boucle manuel">IN</button>
             <button class="loop-btn" id="a-loop-out" title="Fin de boucle manuel">OUT</button>
             <button class="loop-btn" id="a-loop-reloop" title="Activer / Quitter la boucle">EXIT</button>
@@ -217,7 +228,10 @@
         <div class="hotcues-section">
           <div class="hotcues-header">
             <span class="section-tag">HOT CUES</span>
-            <span class="hotcues-hint">Clic : poser / sauter · Clic droit : effacer</span>
+            <div class="hotcues-header-right">
+              <button class="micro-btn autocue-btn" id="a-autocue-btn" title="Poser automatiquement 4 Hot Cues intelligents (INTRO / DROP / BREAK / OUTRO)">⚡ Auto-Cue</button>
+              <span class="hotcues-hint">Clic : sauter · Clic droit : effacer</span>
+            </div>
           </div>
           <div class="hotcue-grid" id="a-hotcues">
             <button class="hotcue-pad" data-index="0"><span>1</span><small>--:--</small></button>
@@ -234,6 +248,14 @@
 
       <!-- ==================== CENTER 2-CHANNEL DJM MIXER ==================== -->
       <section class="mixer" id="mixer">
+        <!-- Optional Dancefloor Crowd Energy Meter (toggleable in Options) -->
+        <div class="crowd-meter-bar" id="crowd-meter-bar" title="Jauge d'ambiance dancefloor réactive à vos transitions (activable dans Options)">
+          <span class="section-tag">AMBIANCE</span>
+          <div class="crowd-track"><div class="crowd-fill" id="crowd-meter-fill" style="width:72%"></div></div>
+          <span class="crowd-val mono" id="crowd-meter-val">72%</span>
+          <span class="crowd-state" id="crowd-meter-state">⚡ DANSE</span>
+        </div>
+
         <!-- Beat FX Rack -->
         <div class="fx-rack">
           <div class="fx-header">
@@ -351,13 +373,23 @@
           </div>
         </div>
 
-        <!-- Sampler Pads -->
-        <div class="sampler-bar">
-          <span class="section-tag">FX PADS</span>
-          <button class="sample-pad" data-sample="airhorn">HORN</button>
-          <button class="sample-pad" data-sample="riser">RISER</button>
-          <button class="sample-pad" data-sample="subdrop">DROP</button>
-          <button class="sample-pad" data-sample="laser">LASER</button>
+        <!-- Sampler Pads (4 classiques + 4 club personnalisables par glisser-déposer ou clic droit) -->
+        <div class="sampler-bar" id="sampler-bar">
+          <div class="sampler-row">
+            <span class="section-tag">FX PADS</span>
+            <button class="sample-pad" data-sample="airhorn" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">HORN</button>
+            <button class="sample-pad" data-sample="riser" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">RISER</button>
+            <button class="sample-pad" data-sample="subdrop" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">DROP</button>
+            <button class="sample-pad" data-sample="laser" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">LASER</button>
+          </div>
+          <div class="sampler-row sampler-row-ext">
+            <span class="section-tag">CUSTOM</span>
+            <button class="sample-pad" data-sample="clap" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">CLAP</button>
+            <button class="sample-pad" data-sample="siren" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">SIREN</button>
+            <button class="sample-pad" data-sample="vox" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">VOX</button>
+            <button class="sample-pad" data-sample="impact" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">BOOM</button>
+          </div>
+          <input type="file" id="sampler-file-input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aiff,.aif" hidden />
         </div>
 
         <!-- Crossfader Section -->
@@ -369,6 +401,7 @@
               <button class="micro-btn" data-curve="linear" title="Courbe linéaire">LIN</button>
               <button class="micro-btn" data-curve="scratch" title="Coupure franche pour le scratch">CUT</button>
               <button class="micro-btn" id="xf-reverse" title="Inverser le sens du crossfader (Hamster)">REV</button>
+              <button class="micro-btn smartfader-btn" id="btn-smart-fader" title="Smart Fader (DDJ-FLX4) : adapte le BPM, coupe les basses sortantes et filtre automatiquement au fondu">SMART</button>
               <button class="micro-btn automix-btn" id="btn-automix" title="Auto-Mix : enchaîne automatiquement les pistes suivantes avec synchro BPM et fondu">AUTO</button>
             </div>
             <span class="xf-side accent-b">B</span>
@@ -424,6 +457,7 @@
               <button class="mode-pill" id="b-brake-btn" title="Effet frein vinyle à la pause">BRAKE</button>
               <button class="mode-pill" id="b-rev-btn" title="Maintenir pour lire à l'envers (Censor)">REV</button>
               <button class="mode-pill active" id="b-quant-btn" title="Quantize : cale automatiquement les Hot Cues et boucles sur la grille rythmique">Q</button>
+              <button class="mode-pill keylock-pill" id="b-keylock-btn" title="Master Tempo / Key Lock : garde la tonalité et les voix intactes quand vous changez le BPM">MT</button>
               <button class="mode-pill slip-pill" id="b-slip-btn" title="Slip Mode : la piste continue en arrière-plan pendant un scratch, un Reverse ou une boucle">SLIP</button>
               <div class="bpm-tools">
                 <button class="micro-btn" id="b-bpm-half" title="Diviser le BPM par 2">÷2</button>
@@ -476,6 +510,7 @@
             <button class="loop-btn" data-beats="8">8</button>
           </div>
           <div class="loop-manual-group">
+            <button class="loop-btn roll-toggle-btn" id="b-loop-roll-btn" title="Mode Loop Roll : maintenir ¼–8 pour boucler temporairement en Slip Mode et retomber sur le temps au relâchement">ROLL</button>
             <button class="loop-btn" id="b-loop-in" title="Début de boucle manuel">IN</button>
             <button class="loop-btn" id="b-loop-out" title="Fin de boucle manuel">OUT</button>
             <button class="loop-btn" id="b-loop-reloop" title="Activer / Quitter la boucle">EXIT</button>
@@ -522,7 +557,10 @@
         <div class="hotcues-section">
           <div class="hotcues-header">
             <span class="section-tag">HOT CUES</span>
-            <span class="hotcues-hint">Clic : poser / sauter · Clic droit : effacer</span>
+            <div class="hotcues-header-right">
+              <button class="micro-btn autocue-btn" id="b-autocue-btn" title="Poser automatiquement 4 Hot Cues intelligents (INTRO / DROP / BREAK / OUTRO)">⚡ Auto-Cue</button>
+              <span class="hotcues-hint">Clic : sauter · Clic droit : effacer</span>
+            </div>
           </div>
           <div class="hotcue-grid" id="b-hotcues">
             <button class="hotcue-pad" data-index="0"><span>1</span><small>--:--</small></button>
@@ -552,6 +590,7 @@
             <button class="lib-filter-btn" data-filter="local">Locaux</button>
           </div>
           <button id="btn-filter-harmonic" class="harmonic-filter-btn" title="Afficher uniquement les pistes harmoniquement compatibles (Roue Camelot) avec la platine active">🎯 Harmoniques</button>
+          <button id="btn-set-planner" class="planner-open-btn" title="Planifier votre set de soirée : courbe d'énergie, BPM et transitions Camelot">📈 Planifier Set</button>
           <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox, Audius, SoundCloud ou dossier USB">
             <option value="all">Toutes les playlists</option>
           </select>
@@ -588,6 +627,95 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- ==================== OPTIONS & MODULES ACTIVABLES MODAL ==================== -->
+    <div id="options-modal" class="modal-backdrop hidden">
+      <div class="modal-card keys-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>⚙️ Options &amp; Modules Activables (ON / OFF)</h2>
+          </div>
+          <button id="btn-close-options" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body keys-modal-body">
+          <div class="options-quick-bar">
+            <div class="usb-xml-actions">
+              <button id="btn-toggle-night-quick" class="micro-btn">🌙 Mode Nuit Club</button>
+              <button id="btn-toggle-fullscreen" class="micro-btn">⛶ Plein Écran</button>
+              <button id="btn-open-viz-from-opts" class="micro-btn">🎆 Lancer Visualiseur Soirée</button>
+            </div>
+            <div class="usb-xml-actions">
+              <button id="btn-features-all-on" class="import-btn">✓ Tout activer</button>
+              <button id="btn-features-reset" class="micro-btn">↺ Par défaut</button>
+            </div>
+          </div>
+
+          <!-- Dual Audio Output Panel (visible when dualAudioOut is ON) -->
+          <div class="usb-panel" id="dual-audio-panel">
+            <div class="usb-panel-head">
+              <h3>🔊 Double Sortie Audio (Master Enceintes + Pré-écoute Casque séparée)</h3>
+              <button id="btn-refresh-audio-outs" class="micro-btn">↻ Détecter cartes son</button>
+            </div>
+            <div class="export-options-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+              <label class="export-field">
+                <span>Sortie Master (Enceintes / Public)</span>
+                <select id="audio-out-master" class="fx-select">
+                  <option value="">Sortie système par défaut</option>
+                </select>
+              </label>
+              <label class="export-field">
+                <span>Sortie Pré-écoute Casque (CUE / PFL)</span>
+                <select id="audio-out-cue" class="fx-select">
+                  <option value="">Désactivée (mixée / Split Mono)</option>
+                </select>
+              </label>
+            </div>
+            <p class="usb-desc" id="dual-audio-status">Sélectionnez une 2e carte son USB (ex. Mixtrack Pro 3 ou adaptateur jack USB) pour pré-écouter en vraie stéréo.</p>
+          </div>
+
+          <div id="features-toggle-list" class="keys-editor-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MIX COACH REPORT MODAL ==================== -->
+    <div id="coach-report-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <h2>🏆 Analyseur de Transitions — Bilan du Mix</h2>
+          <div class="usb-xml-actions">
+            <button id="btn-reset-coach" class="micro-btn">↺ Réinitialiser la note</button>
+            <button id="btn-close-coach-report" class="modal-close">✕</button>
+          </div>
+        </div>
+        <div class="modal-body usb-modal-body" id="coach-report-body"></div>
+      </div>
+    </div>
+
+    <!-- ==================== SET PLANNER & ENERGY CURVE MODAL ==================== -->
+    <div id="planner-modal" class="modal-backdrop hidden">
+      <div class="modal-card keys-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>📈 Planificateur de Set &amp; Courbe d'Énergie</h2>
+            <span id="planner-stats" class="sc-conn-badge connected">0 pistes</span>
+          </div>
+          <button id="btn-close-planner" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <canvas id="planner-energy-canvas" class="planner-canvas"></canvas>
+          <div class="usb-panel-head" style="flex-wrap:wrap;gap:6px">
+            <div class="usb-xml-actions">
+              <button id="btn-planner-fill" class="micro-btn">📥 Importer du Bac à Disques</button>
+              <button id="btn-planner-optimize" class="import-btn">✨ Optimiser l'ordre (Énergie + Camelot)</button>
+              <button id="btn-planner-load-ab" class="export-hw-btn">▶ Charger #1 sur A &amp; #2 sur B</button>
+            </div>
+            <button id="btn-planner-clear" class="micro-btn">Vider</button>
+          </div>
+          <div id="planner-list" class="sc-results-list audius-results-list"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== HARDWARE EXPORT CENTER MODAL ==================== -->
     <div id="export-modal" class="modal-backdrop hidden">

@@ -46,7 +46,8 @@ export class DeckAudio {
     this.pitchRange = 8;       // 8, 16, or 50 (%)
     this.nudgeOffset = 0;      // temporary pitch bend (-0.08..+0.08)
     this.scratching = false;
-    this.scratchVelocity = 0;  // signed playback rate during scratch
+    this.scratchVelocity = 0;
+    this._updateKeyLockParams();  // signed playback rate during scratch
     this.wasPlayingBeforeScratch = false;
     this.vinylBrake = false;   // optional smooth stop
 
@@ -61,12 +62,16 @@ export class DeckAudio {
     this.loopEnd = 0;
     this.loopBeats = 4;
 
-    // Pro DJ Performance Modes: Quantize & Slip Mode
+    // Pro DJ Performance Modes: Quantize, Slip Mode, Key Lock (Master Tempo) & Loop Roll
     this.quantize = true;
     this.slipMode = false;
     this.slipActive = false;
     this.slipAnchorCtxTime = 0;
     this.slipAnchorTrackTime = 0;
+    this.keyLock = false;
+    this.keyLockNode = null;
+    this._loopRollActive = false;
+    this._loopRollPrevSlip = false;
 
     // Tap tempo history
     this._tapTimes = [];
@@ -88,9 +93,13 @@ export class DeckAudio {
   _buildGraph(masterBus, cueBus, fxSendBus) {
     const c = this.ctx;
 
-    // Source anti-click gain
+    // Source anti-click gain -> Key Lock splice bus (pre-stems)
     this.sourceGain = c.createGain();
     this.sourceGain.gain.value = 1.0;
+
+    this.postKeyLock = c.createGain();
+    this.postKeyLock.gain.value = 1.0;
+    this.sourceGain.connect(this.postKeyLock);
 
     // Dedicated AI Stem Gains (4 sample-locked AudioBufferSourceNodes -> sourceGain)
     this.aiStemGains = {};
@@ -123,7 +132,7 @@ export class DeckAudio {
     const bassLp2 = c.createBiquadFilter();
     bassLp2.type = 'lowpass';
     bassLp2.frequency.value = 220;
-    this.sourceGain.connect(bassLp1);
+    this.postKeyLock.connect(bassLp1);
     bassLp1.connect(bassLp2);
     bassLp2.connect(this.dspStemGains.bass);
     this.dspStemGains.bass.connect(this.dspMatrixOut);
@@ -132,7 +141,7 @@ export class DeckAudio {
     const aboveBassHp = c.createBiquadFilter();
     aboveBassHp.type = 'highpass';
     aboveBassHp.frequency.value = 220;
-    this.sourceGain.connect(aboveBassHp);
+    this.postKeyLock.connect(aboveBassHp);
 
     // Mid/Side decomposition (Mid = 0.5*(L+R), Side = 0.5*(L-R))
     const msSplit = c.createChannelSplitter(2);
@@ -205,7 +214,7 @@ export class DeckAudio {
     drumSnapBp.Q.value = 1.3;
     const drumSnapGain = c.createGain();
     drumSnapGain.gain.value = 0.6;
-    this.sourceGain.connect(drumSnapBp);
+    this.postKeyLock.connect(drumSnapBp);
     drumSnapBp.connect(drumSnapGain);
     drumSnapGain.connect(this.dspStemGains.drums);
     this.dspStemGains.drums.connect(this.dspMatrixOut);
@@ -260,7 +269,7 @@ export class DeckAudio {
     this.fxSendGain.gain.value = 0;
 
     // Main stem router into Trim -> 3-band EQ -> Color Filter
-    this.sourceGain.connect(this.dspBypassGain);
+    this.postKeyLock.connect(this.dspBypassGain);
     this.dspBypassGain.connect(this.trimGain);
     this.dspMatrixOut.connect(this.trimGain);
     this.trimGain.connect(this.eqLow);
@@ -281,6 +290,84 @@ export class DeckAudio {
     // FX Send tap
     this.xfaderGain.connect(this.fxSendGain);
     this.fxSendGain.connect(fxSendBus);
+  }
+
+  attachKeyLockNode(workletNode) {
+    if (!workletNode || this.keyLockNode) return;
+    try {
+      this.sourceGain.disconnect(this.postKeyLock);
+      this.sourceGain.connect(workletNode);
+      workletNode.connect(this.postKeyLock);
+      this.keyLockNode = workletNode;
+      this._updateKeyLockParams();
+    } catch (_) {
+      try { this.sourceGain.connect(this.postKeyLock); } catch (_e) {}
+    }
+  }
+
+  setKeyLock(enabled) {
+    this.keyLock = Boolean(enabled);
+    this._updateKeyLockParams();
+  }
+
+  _updateKeyLockParams() {
+    if (!this.keyLockNode) return;
+    const active = this.keyLock && !this.scratching;
+    const factor = active ? Math.max(0.5, Math.min(2.0, 1 / Math.max(0.5, this.pitchRatio))) : 1.0;
+    const now = this.ctx.currentTime;
+    try {
+      this.keyLockNode.parameters.get('enabled').setValueAtTime(active ? 1 : 0, now);
+      this.keyLockNode.parameters.get('pitchFactor').setValueAtTime(factor, now);
+    } catch (_) {}
+  }
+
+  applyAutoCues() {
+    if (!this.analysis || !Array.isArray(this.analysis.sections) || this.analysis.sections.length === 0) {
+      return 0;
+    }
+    let count = 0;
+    for (let i = 0; i < Math.min(4, this.analysis.sections.length); i++) {
+      const sec = this.analysis.sections[i];
+      this.hotCues[i] = {
+        time: sec.time,
+        end: null,
+        color: sec.color || HOT_CUE_COLORS[i],
+        name: sec.label,
+      };
+      count++;
+    }
+    return count;
+  }
+
+  startLoopRoll(beats) {
+    if (!this.buffer || !this.baseBpm) return;
+    if (this._loopRollActive) return;
+    this._loopRollActive = true;
+    this._loopRollPrevSlip = this.slipMode;
+    this.slipMode = true;
+    this._beginSlipIfEnabled();
+
+    const cur = this.getCurrentTime();
+    const beatSec = 60 / this.baseBpm;
+    const start = this.quantize ? this._quantizeTime(cur, 0.25) : cur;
+    const end = Math.min(this.duration - 0.02, start + beats * beatSec);
+    if (end - start < 0.03) return;
+
+    this.loopBeats = beats;
+    this.loopStart = start;
+    this.loopEnd = end;
+    this.loopActive = true;
+    if (this.isPlaying && !this.reverseHold) {
+      this._startSourceAt(Math.max(start, Math.min(cur, end - 0.01)), this._activeSignedRate());
+    }
+  }
+
+  endLoopRoll() {
+    if (!this._loopRollActive) return;
+    this._loopRollActive = false;
+    this.exitLoop();
+    this.slipMode = this._loopRollPrevSlip;
+    if (!this.slipMode) this.slipActive = false;
   }
 
   _safeTarget(param, value, timeConstant = 0.015) {
@@ -874,6 +961,7 @@ export class DeckAudio {
   }
 
   _applyLiveRate() {
+    this._updateKeyLockParams();
     if (!this.isPlaying || this.scratching) return;
     const rate = Math.min(4, Math.max(0.05, Math.abs(this._activeSignedRate())));
     for (const s of this._allActiveSources()) {
@@ -1007,6 +1095,7 @@ export class DeckAudio {
     const cur = this.getCurrentTime();
     this.scratching = true;
     this.scratchVelocity = 0;
+    this._updateKeyLockParams();
     this.stopSource();
     this.anchorTrackTime = cur;
     this.anchorCtxTime = this.ctx.currentTime;
@@ -1045,6 +1134,7 @@ export class DeckAudio {
     const cur = this.getCurrentTime();
     this.scratching = false;
     this.scratchVelocity = 0;
+    this._updateKeyLockParams();
 
     if (this.wasPlayingBeforeScratch) {
       if (this._endSlipIfActive()) return;

@@ -8,6 +8,7 @@ import { AudioEngine } from './audio/AudioEngine.js';
 import { TrackAnalyzer } from './audio/TrackAnalyzer.js';
 import { DemoSynthesizer, DEMO_TRACKS } from './audio/DemoSynthesizer.js';
 import { AiffDecoder } from './audio/AiffDecoder.js';
+import { Id3Parser } from './audio/Id3Parser.js';
 import { CamelotHelper } from './audio/CamelotHelper.js';
 import { KnobControl } from './ui/KnobControl.js';
 import { JogWheel } from './ui/JogWheel.js';
@@ -17,6 +18,9 @@ import { LibraryUI } from './ui/LibraryUI.js';
 import { KeyBindingManager } from './ui/KeyBindingManager.js';
 import { MidiManager } from './ui/MidiManager.js';
 import { AcademyManager } from './ui/AcademyManager.js';
+import { FeatureManager } from './ui/FeatureManager.js';
+import { MixCoach } from './ui/MixCoach.js';
+import { SetPlanner } from './ui/SetPlanner.js';
 
 class MixDeckApp {
   constructor() {
@@ -32,11 +36,17 @@ class MixDeckApp {
     this._playAccum = { A: { trackId: null, sec: 0, logged: false }, B: { trackId: null, sec: 0, logged: false } };
     this._lastFrameMs = performance.now();
 
-    // Auto-Mix state
+    // Auto-Mix, Smart Fader, Loop Roll & Party Visualizer state
     this.autoMixEnabled = false;
     this.autoMixTransition = null; // { fromDeck, toDeck, startMs, durationMs, fromXf, toXf }
     this.autoMixBusy = false;
     this._recentAutoMixIds = [];
+    this.smartFaderEnabled = false;
+    this._loopRollMode = { A: false, B: false };
+    this._recTracklist = [];
+    this._vizChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('mixdeck-visualizer') : null;
+    this._vizActive = false;
+    this._lastVizMs = 0;
 
     // Load generation counters & AbortControllers to cancel stale downloads on rapid track clicks
     this._loadSeq = { A: 0, B: 0 };
@@ -111,6 +121,9 @@ class MixDeckApp {
     this._bindStemsAiModal();
     this._bindHardwareExportModal();
     this.academy = new AcademyManager(this);
+    this.mixCoach = new MixCoach(this);
+    this.setPlanner = new SetPlanner(this);
+    this.features = new FeatureManager(this);
 
     // Unlock Web Audio on first user gesture
     const unlock = () => {
@@ -127,6 +140,15 @@ class MixDeckApp {
     // Load saved Cue Store, then auto-load 2 starter tracks
     this._loadCueStore().finally(() => {
       this._preloadStarterDecks();
+    });
+
+    // Force clean canvas repaint when returning from another browser tab (e.g., Party Visualizer)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        this.waveforms._lastStateSig = '';
+        this.jogA._lastDrawSig = '';
+        this.jogB._lastDrawSig = '';
+      }
     });
 
     // Start 60fps UI animation loop
@@ -300,6 +322,7 @@ class MixDeckApp {
 
     try {
       let audioBuffer;
+      let id3Meta = null;
       const savedEntry = this.cueStore[this._getTrackStorageKey(trackItem)] || null;
       const hints = {};
       if (savedEntry && savedEntry.bpm) hints.knownBpm = Number(savedEntry.bpm);
@@ -307,6 +330,8 @@ class MixDeckApp {
 
       if (savedEntry && typeof savedEntry.firstBeat === 'number') hints.knownFirstBeat = savedEntry.firstBeat;
       else if (typeof trackItem.firstBeat === 'number') hints.knownFirstBeat = trackItem.firstBeat;
+
+      const wantId3AndKey = !this.features || this.features.isEnabled('autoKeyAndId3');
 
       if (trackItem.source === 'demo') {
         audioBuffer = await DemoSynthesizer.renderTrack(trackItem.demoId, this.engine.ctx);
@@ -316,13 +341,15 @@ class MixDeckApp {
         }
       } else if (trackItem.file) {
         const arrBuf = await trackItem.file.arrayBuffer();
-        audioBuffer = await this._decodeAudioBuffer(arrBuf);
+        if (wantId3AndKey) id3Meta = Id3Parser.parse(arrBuf);
+        audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
       } else if (trackItem.url) {
         const fetchOpts = abortCtrl ? { signal: abortCtrl.signal } : undefined;
         const res = await fetch(trackItem.url, fetchOpts);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const arrBuf = await res.arrayBuffer();
-        audioBuffer = await this._decodeAudioBuffer(arrBuf);
+        if (wantId3AndKey) id3Meta = Id3Parser.parse(arrBuf);
+        audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
       } else {
         throw new Error('Source audio non supportée ou fichier introuvable');
       }
@@ -330,7 +357,33 @@ class MixDeckApp {
       // Abort silently if a newer track load was requested on this deck while fetching/decoding
       if (this._loadSeq[deckId] !== seq) return;
 
+      // Apply parsed ID3/FLAC tags (Title, Artist, Genre, BPM, Key, Album Artwork) when available
+      if (id3Meta) {
+        if (id3Meta.title && (trackItem.source === 'upload' || trackItem.source === 'server' || trackItem.source === 'usb')) {
+          trackItem.title = id3Meta.title;
+        }
+        if (id3Meta.artist && (!trackItem.artist || trackItem.artist === 'Fichier importé' || trackItem.artist === 'Dossier ./tracks')) {
+          trackItem.artist = id3Meta.artist;
+        }
+        if (id3Meta.genre && (!trackItem.genre || ['MP3', 'FLAC', 'Local', 'AUDIO'].includes(trackItem.genre))) {
+          trackItem.genre = id3Meta.genre;
+        }
+        if (id3Meta.bpm && !hints.knownBpm) hints.knownBpm = id3Meta.bpm;
+        if (id3Meta.key && (!trackItem.key || trackItem.key === '—')) trackItem.key = id3Meta.key;
+        if (id3Meta.artworkUrl) trackItem.artworkUrl = id3Meta.artworkUrl;
+      }
+
+      hints.detectKey = wantId3AndKey;
+      hints.knownKey = trackItem.key && trackItem.key !== '—' ? trackItem.key : '';
+
       const analysis = TrackAnalyzer.analyze(audioBuffer, hints);
+      if (wantId3AndKey && (!trackItem.key || trackItem.key === '—') && analysis.detectedKey) {
+        trackItem.key = analysis.detectedKey;
+      }
+      trackItem.energyScore = analysis.energyScore;
+
+      const jog = deckId === 'A' ? this.jogA : this.jogB;
+      jog.setArtworkUrl(wantId3AndKey ? (trackItem.artworkUrl || null) : null);
       const savedHasCues = savedEntry && Array.isArray(savedEntry.hotCues) && savedEntry.hotCues.some(Boolean);
       const savedLoops = (savedEntry && savedEntry.loopEnd > savedEntry.loopStart)
         ? [{ time: savedEntry.loopStart, end: savedEntry.loopEnd }]
@@ -368,6 +421,11 @@ class MixDeckApp {
       document.getElementById(`${prefix}-key`).textContent = CamelotHelper.formatDisplay(trackItem.key || '—');
 
       this.library.updateTrackMetadata(trackItem.id, {
+        title: trackItem.title,
+        artist: trackItem.artist,
+        genre: trackItem.genre,
+        key: trackItem.key || '—',
+        energyScore: analysis.energyScore,
         bpm: analysis.bpm,
         firstBeat: analysis.firstBeat,
         duration: analysis.duration,
@@ -576,12 +634,22 @@ class MixDeckApp {
       }
     });
 
-    // Quantize (Q) & Slip Mode toggles
+    // Quantize (Q), Master Tempo / Key Lock (MT) & Slip Mode toggles
     const quantBtn = document.getElementById(`${p}-quant-btn`);
     quantBtn.addEventListener('click', () => {
       deck.setQuantize(!deck.quantize);
       quantBtn.classList.toggle('active', deck.quantize);
     });
+
+    const keyLockBtn = document.getElementById(`${p}-keylock-btn`);
+    if (keyLockBtn) {
+      keyLockBtn.addEventListener('click', () => {
+        const next = !deck.keyLock;
+        deck.setKeyLock(next);
+        keyLockBtn.classList.toggle('active', next);
+        this.showToast(`Platine ${deckId} : Master Tempo / Key Lock ${next ? 'activé (tonalité verrouillée)' : 'désactivé'}`);
+      });
+    }
 
     const slipBtn = document.getElementById(`${p}-slip-btn`);
     slipBtn.addEventListener('click', () => {
@@ -638,14 +706,58 @@ class MixDeckApp {
       this._handleStemsAiClick(deckId);
     });
 
-    // Auto-Loop buttons
+    // Auto-Loop & Loop Roll buttons
+    const rollToggleBtn = document.getElementById(`${p}-loop-roll-btn`);
+    if (rollToggleBtn) {
+      rollToggleBtn.addEventListener('click', () => {
+        this._loopRollMode[deckId] = !this._loopRollMode[deckId];
+        rollToggleBtn.classList.toggle('active', this._loopRollMode[deckId]);
+        this.showToast(
+          this._loopRollMode[deckId]
+            ? `Platine ${deckId} : Mode Loop Roll actif (maintenez un bouton ¼–8 puis relâchez)`
+            : `Platine ${deckId} : Mode Auto-Loop standard`
+        );
+      });
+    }
+
     document.querySelectorAll(`.loop-beats-group[data-deck="${deckId}"] .loop-btn`).forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const beats = parseFloat(btn.dataset.beats);
+      const beats = parseFloat(btn.dataset.beats);
+      btn.addEventListener('pointerdown', (e) => {
+        if (this._loopRollMode[deckId] || e.shiftKey) {
+          e.preventDefault();
+          deck.startLoopRoll(beats);
+          btn.classList.add('active');
+          this._updateLoopButtonsUI(deckId);
+        }
+      });
+      const releaseRoll = () => {
+        if (deck._loopRollActive) {
+          deck.endLoopRoll();
+          this._updateLoopButtonsUI(deckId);
+        }
+      };
+      btn.addEventListener('pointerup', releaseRoll);
+      btn.addEventListener('pointerleave', releaseRoll);
+      btn.addEventListener('click', (e) => {
+        if (this._loopRollMode[deckId] || e.shiftKey) return;
         deck.setAutoLoop(beats);
         this._updateLoopButtonsUI(deckId);
       });
     });
+
+    // Auto-Cue button (sets 4 intelligent structural Hot Cues: INTRO / DROP / BREAK / OUTRO)
+    const autoCueBtn = document.getElementById(`${p}-autocue-btn`);
+    if (autoCueBtn) {
+      autoCueBtn.addEventListener('click', () => {
+        const n = deck.applyAutoCues();
+        if (n > 0) {
+          this._updateHotCuePadsUI(deckId);
+          this.showToast(`Platine ${deckId} : ${n} Auto-Cues posés (INTRO / DROP / BREAK / OUTRO) !`);
+        } else {
+          this.showToast(`Chargez une piste sur la Platine ${deckId} pour générer les Auto-Cues.`);
+        }
+      });
+    }
 
     document.getElementById(`${p}-loop-in`).addEventListener('click', () => {
       deck.setLoopIn();
@@ -1021,13 +1133,40 @@ class MixDeckApp {
       this.showToast(next ? 'Split Mono activé (Gauche = Master, Droite = Pré-écoute Casque)' : 'Sortie Stéréo normale');
     });
 
-    // Crossfader
+    // Crossfader (+ optional Smart Fader DDJ-FLX4 mode)
     const xf = document.getElementById('crossfader');
-    xf.addEventListener('input', () => this.engine.setCrossfader(parseFloat(xf.value)));
+    xf.addEventListener('input', () => {
+      const v = parseFloat(xf.value);
+      this.engine.setCrossfader(v);
+      if (this.smartFaderEnabled) this._applySmartFader(v);
+    });
     xf.addEventListener('dblclick', () => {
       xf.value = 0;
       this.engine.setCrossfader(0);
+      if (this.smartFaderEnabled) this._applySmartFader(0);
     });
+
+    const smartBtn = document.getElementById('btn-smart-fader');
+    this.setSmartFaderEnabled = (enabled, silent = false) => {
+      this.smartFaderEnabled = Boolean(enabled);
+      if (smartBtn) smartBtn.classList.toggle('active', this.smartFaderEnabled);
+      if (!this.smartFaderEnabled) {
+        this.knobs['a-low']?.setValue(0, true);
+        this.knobs['b-low']?.setValue(0, true);
+        this.knobs['a-filter']?.setValue(0, true);
+        this.knobs['b-filter']?.setValue(0, true);
+      }
+      if (!silent) {
+        this.showToast(
+          this.smartFaderEnabled
+            ? '✨ Smart Fader activé : glissez le Crossfader pour synchroniser BPM, Basses et Filtre automatiquement !'
+            : 'Smart Fader désactivé'
+        );
+      }
+    };
+    if (smartBtn) {
+      smartBtn.addEventListener('click', () => this.setSmartFaderEnabled(!this.smartFaderEnabled));
+    }
 
     document.querySelectorAll('.xf-curves [data-curve]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1074,16 +1213,97 @@ class MixDeckApp {
       fxOnBtn.classList.toggle('active', next);
     });
 
-    // Sampler Pads
+    // 8 Customizable Sampler Pads (Left click = Play, Right click or Drag&Drop = Custom audio file!)
+    const samplerFileInput = document.getElementById('sampler-file-input');
+    let pendingSamplerPad = null;
+
+    const loadSampleFileToPad = async (pad, file) => {
+      try {
+        const ab = await file.arrayBuffer();
+        const audioBuf = await this._decodeAudioBuffer(ab);
+        const shortName = file.name.replace(/\.[^.]+$/, '').slice(0, 7).toUpperCase();
+        this.engine.sampler.loadCustomSample(pad.dataset.sample, audioBuf, shortName);
+        if (!pad.dataset.defaultLabel) pad.dataset.defaultLabel = pad.textContent;
+        pad.textContent = shortName;
+        pad.classList.add('has-custom');
+        this.showToast(`Pad Sampler personnalisé : "${file.name}" chargé ! (Shift+clic droit pour réinitialiser)`);
+      } catch (err) {
+        this.showToast(`Impossible de charger le sample "${file.name}"`);
+      }
+    };
+
+    if (samplerFileInput) {
+      samplerFileInput.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (f && pendingSamplerPad) {
+          await loadSampleFileToPad(pendingSamplerPad, f);
+        }
+        samplerFileInput.value = '';
+        pendingSamplerPad = null;
+      });
+    }
+
     document.querySelectorAll('.sample-pad').forEach((pad) => {
       pad.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
         e.preventDefault();
         this.engine.resume();
         this.engine.sampler.trigger(pad.dataset.sample);
         pad.classList.add('flash');
         setTimeout(() => pad.classList.remove('flash'), 160);
       });
+      pad.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (e.shiftKey && this.engine.sampler.hasCustomSample(pad.dataset.sample)) {
+          this.engine.sampler.clearCustomSample(pad.dataset.sample);
+          if (pad.dataset.defaultLabel) pad.textContent = pad.dataset.defaultLabel;
+          pad.classList.remove('has-custom');
+          this.showToast('Pad Sampler réinitialisé au son d\'origine.');
+          return;
+        }
+        if (samplerFileInput) {
+          pendingSamplerPad = pad;
+          samplerFileInput.click();
+        }
+      });
+      pad.addEventListener('dragover', (e) => { e.preventDefault(); pad.classList.add('drag-over'); });
+      pad.addEventListener('dragleave', () => pad.classList.remove('drag-over'));
+      pad.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        pad.classList.remove('drag-over');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) await loadSampleFileToPad(pad, f);
+      });
     });
+  }
+
+  _applySmartFader(xfVal) {
+    const t = (xfVal + 1) * 0.5; // 0 = full A, 1 = full B
+    const dA = this.engine.deckA;
+    const dB = this.engine.deckB;
+
+    // 1. Smoothly blend BPM between Deck A and Deck B when both have tracks
+    if (dA.baseBpm > 0 && dB.baseBpm > 0) {
+      const targetBpm = dA.baseBpm * (1 - t) + dB.baseBpm * t;
+      const pctA = ((targetBpm / dA.baseBpm) - 1) * 100;
+      const pctB = ((targetBpm / dB.baseBpm) - 1) * 100;
+      dA.setPitchPercent(pctA);
+      dB.setPitchPercent(pctB);
+      this._syncPitchUI('A');
+      this._syncPitchUI('B');
+      this.engine.syncFxTempo();
+    }
+
+    // 2. Smooth Bass Cut & HPF Sweep on the outgoing deck at the center of the crossfade
+    const lowA = t > 0.15 ? -Math.min(1, (t - 0.15) / 0.55) : 0;
+    const lowB = t < 0.85 ? -Math.min(1, (0.85 - t) / 0.55) : 0;
+    const filtA = t > 0.25 && t < 0.96 ? Math.sin(((t - 0.25) / 0.71) * Math.PI) * 0.42 : 0;
+    const filtB = t < 0.75 && t > 0.04 ? Math.sin(((0.75 - t) / 0.71) * Math.PI) * 0.42 : 0;
+
+    this.knobs['a-low']?.setValue(lowA, true);
+    this.knobs['b-low']?.setValue(lowB, true);
+    this.knobs['a-filter']?.setValue(filtA, true);
+    this.knobs['b-filter']?.setValue(filtB, true);
   }
 
   // ==================== TOPBAR & MODALS ====================
@@ -1109,35 +1329,80 @@ class MixDeckApp {
       );
     });
 
-    // Mix Recorder
+    // Mix Recorder (Lossless WAV + Timestamped Tracklist when wavRecorder module is ON)
     const recBtn = document.getElementById('btn-record');
     const recLabel = document.getElementById('rec-label');
     recBtn.addEventListener('click', async () => {
       this.engine.resume();
+      const useWav = !this.features || this.features.isEnabled('wavRecorder');
       if (!this.engine.isRecording) {
-        const ok = this.engine.startRecording();
+        const ok = this.engine.startRecording(useWav);
         if (!ok) {
           this.showToast('Enregistrement non supporté par ce navigateur.');
           return;
         }
         this.recStartTime = performance.now();
+        this._recTracklist = [];
+        // Log any track already audible at 00:00
+        for (const [id, d] of [['A', this.engine.deckA], ['B', this.engine.deckB]]) {
+          if (d.isPlaying && d.trackMeta) {
+            this._recTracklist.push({
+              stamp: '00:00',
+              deck: id,
+              title: d.trackMeta.title,
+              artist: d.trackMeta.artist,
+              bpm: d.getEffectiveBpm().toFixed(1),
+              key: CamelotHelper.formatDisplay(d.trackMeta.key || '—'),
+            });
+          }
+        }
         recBtn.classList.add('recording');
-        this.showToast('Enregistrement du mix Master démarré !');
+        this.showToast(`Enregistrement du mix Master démarré (${useWav && this.engine.workletReady ? 'WAV sans perte + Tracklist' : 'WebM'}) !`);
       } else {
-        const blob = await this.engine.stopRecording();
+        const result = await this.engine.stopRecording();
         recBtn.classList.remove('recording');
         recLabel.textContent = 'REC';
-        if (blob && blob.size > 0) {
-          const url = URL.createObjectURL(blob);
+        if (result && result.blob && result.blob.size > 0) {
+          const url = URL.createObjectURL(result.blob);
           const a = document.createElement('a');
           const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
           a.href = url;
-          a.download = `MixDeck-Session-${stamp}.webm`;
+          a.download = `MixDeck-Session-${stamp}.${result.ext}`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          this.showToast('Mix enregistré et téléchargé !');
+
+          if (useWav && this._recTracklist.length > 0) {
+            const lines = [
+              `MixDeck Studio — Tracklist horodatée (${stamp})`,
+              '==============================================',
+              ...this._recTracklist.map((t) => `${t.stamp}  [Platine ${t.deck}]  ${t.artist} - ${t.title} (${t.bpm} BPM · ${t.key})`),
+            ];
+            const txtBlob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+            const tUrl = URL.createObjectURL(txtBlob);
+            const ta = document.createElement('a');
+            ta.href = tUrl;
+            ta.download = `MixDeck-Tracklist-${stamp}.txt`;
+            setTimeout(() => { ta.click(); setTimeout(() => URL.revokeObjectURL(tUrl), 4000); }, 300);
+          }
+          this.showToast(`Mix enregistré en .${result.ext.toUpperCase()}${useWav && this._recTracklist.length ? ' + Tracklist horodatée' : ''} !`);
         }
       }
+    });
+
+    // Party Projector Visualizer Launcher (2nd screen / fullscreen beat-reactive visuals)
+    const openPartyViz = () => {
+      const win = window.open('visualizer.html', 'mixdeck-visualizer', 'width=1280,height=720');
+      this._vizActive = true;
+      if (!win) {
+        this.showToast('Autorisez les fenêtres popup pour ouvrir le Visualiseur sur un 2e écran / vidéoprojecteur.', 4500);
+      } else {
+        this.showToast('🎆 Visualiseur Soirée ouvert ! Glissez la fenêtre sur votre TV / vidéoprojecteur et appuyez sur F.');
+      }
+    };
+    document.getElementById('btn-party-viz')?.addEventListener('click', openPartyViz);
+    document.getElementById('btn-open-viz-from-opts')?.addEventListener('click', () => {
+      document.getElementById('options-modal')?.classList.add('hidden');
+      openPartyViz();
     });
 
     // Help Modal
@@ -2023,15 +2288,20 @@ class MixDeckApp {
         if (acc.sec >= 5.0) {
           acc.logged = true;
           const nowStr = new Date().toTimeString().slice(0, 8);
-          this.setlist.push({
+          const entry = {
             time: nowStr,
             deck: deckId,
             title: deck.trackMeta.title,
             artist: deck.trackMeta.artist,
             bpm: deck.getEffectiveBpm().toFixed(1),
             key: CamelotHelper.formatDisplay(deck.trackMeta.key || '—'),
-          });
+          };
+          this.setlist.push(entry);
           document.getElementById('setlist-count').textContent = String(this.setlist.length);
+          if (this.engine.isRecording) {
+            const relSec = Math.max(0, (performance.now() - this.recStartTime) / 1000);
+            this._recTracklist.push({ ...entry, stamp: this._formatMinSec(relSec) });
+          }
         }
       }
     }
@@ -2651,9 +2921,11 @@ class MixDeckApp {
           this.library.setHarmonicReferenceKey(refKey);
         }
 
-        // Setlist History, Auto-Mix & Hardware MIDI LEDs
+        // Setlist History, Auto-Mix, Mix Coach, Party Visualizer & Hardware MIDI LEDs
         this._tickSetlist(dtSec);
         this._tickAutoMix();
+        this.mixCoach?.tick(nowMs);
+        this._tickPartyVisualizer(nowMs);
         this._syncMidiLeds(nowMs);
       } catch (err) {
         const nowErr = performance.now();
@@ -2666,6 +2938,34 @@ class MixDeckApp {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+  }
+
+  _tickPartyVisualizer(nowMs) {
+    if (!this._vizActive || !this._vizChannel) return;
+    if (nowMs - this._lastVizMs < 33) return; // ~30fps smooth telemetry
+    this._lastVizMs = nowMs;
+
+    const spec = this.engine.getSpectrumBands();
+    const dA = this.engine.deckA;
+    const dB = this.engine.deckB;
+    let active = null;
+    if (dA.isPlaying && !dB.isPlaying) active = dA;
+    else if (dB.isPlaying && !dA.isPlaying) active = dB;
+    else if (dA.isPlaying && dB.isPlaying) active = this.engine.crossfader <= 0 ? dA : dB;
+
+    try {
+      this._vizChannel.postMessage({
+        low: spec.low,
+        mid: spec.mid,
+        high: spec.high,
+        peak: spec.peak,
+        playing: Boolean(active),
+        bpm: active ? active.getEffectiveBpm() : 124,
+        phase: active ? active.getBeatPhase() : 0,
+        title: active?.trackMeta?.title || '',
+        artist: active?.trackMeta?.artist || '',
+      });
+    } catch (_) {}
   }
 }
 
