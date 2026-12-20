@@ -189,6 +189,44 @@ export class LibraryUI {
   }
 
   /**
+   * Ajoute des pistes et playlists issues de l'API officielle SoundCloud dans le Bac à Disques.
+   */
+  ingestSoundCloudData({ tracks = [], playlists = [] }, switchFilter = true) {
+    const existingIds = new Set(this.tracks.map((t) => t.id));
+    let addedCount = 0;
+
+    for (const t of tracks) {
+      if (existingIds.has(t.id)) continue;
+      this.tracks.unshift({
+        ...t,
+        hotCues: Array.isArray(t.hotCues) ? t.hotCues : new Array(8).fill(null),
+        memoryCues: Array.isArray(t.memoryCues) ? t.memoryCues : [],
+        loops: Array.isArray(t.loops) ? t.loops : [],
+      });
+      existingIds.add(t.id);
+      addedCount++;
+    }
+
+    for (const pl of playlists) {
+      this.playlists = this.playlists.filter((p) => p.id !== pl.id);
+      this.playlists.unshift({
+        id: pl.id,
+        name: `☁️ ${pl.name}`,
+        track_ids: pl.track_ids || [],
+      });
+    }
+
+    if (switchFilter) {
+      this.filterSource = 'soundcloud';
+      this.selectedPlaylistId = playlists.length === 1 ? playlists[0].id : 'all';
+      this._syncFilterButtons();
+    }
+    this._renderPlaylistSelect();
+    this.renderList();
+    return { addedCount, totalReturned: tracks.length, playlistCount: playlists.length };
+  }
+
+  /**
    * Importe un fichier rekordbox.xml via /api/rekordbox/parse-xml.
    * Si filesByName est fourni (import navigateur), relie les fichiers audio correspondants.
    */
@@ -398,6 +436,7 @@ export class LibraryUI {
       if (allowedIds && !allowedIds.has(t.id)) return false;
       if (this.filterSource === 'demo' && t.source !== 'demo') return false;
       if (this.filterSource === 'usb_rb' && !['usb', 'rekordbox', 'rekordbox_xml'].includes(t.source)) return false;
+      if (this.filterSource === 'soundcloud' && t.source !== 'soundcloud') return false;
       if (this.filterSource === 'local' && !['server', 'upload'].includes(t.source)) return false;
       if (this.filterText) {
         const hay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''}`.toLowerCase();
@@ -429,8 +468,12 @@ export class LibraryUI {
       if (track.source === 'demo') badge = '<span class="src-badge demo">STUDIO</span>';
       else if (track.source === 'rekordbox' || track.source === 'rekordbox_xml') badge = '<span class="src-badge rb">REKORDBOX</span>';
       else if (track.source === 'usb') badge = '<span class="src-badge usb">USB</span>';
+      else if (track.source === 'soundcloud') badge = '<span class="src-badge sc">SOUNDCLOUD</span>';
 
       const aiffTag = track.is_aiff ? '<span class="src-badge aiff">AIFF</span>' : '';
+      const previewTag = track.source === 'soundcloud' && track.access === 'preview'
+        ? '<span class="src-badge aiff" title="Extrait 30s autorisé par l\'artiste via API SoundCloud">30s</span>'
+        : '';
 
       // Show tiny colored dots for Rekordbox/MixDeck Hot Cues present on this track
       const cueDots = (track.hotCues || [])
@@ -442,7 +485,7 @@ export class LibraryUI {
 
       tr.innerHTML = `
         <td class="col-title">
-          ${badge}${aiffTag}
+          ${badge}${aiffTag}${previewTag}
           <span class="track-name">${this._escape(track.title)}</span>
           <span class="track-artist">${this._escape(track.artist)}</span>
           ${cueDots ? `<span class="cue-dots-wrap">${cueDots}</span>` : ''}

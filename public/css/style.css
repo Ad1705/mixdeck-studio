@@ -1370,6 +1370,23 @@ html, body {
   color: #ffffff;
 }
 
+.sc-open-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid #ff5500;
+  background: rgba(255, 85, 0, 0.2);
+  color: #ff9e66;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.sc-open-btn:hover {
+  background: rgba(255, 85, 0, 0.36);
+  color: #ffffff;
+}
+
 .playlist-select {
   background: var(--bg-inset);
   color: var(--text-primary);
@@ -1442,6 +1459,7 @@ html, body {
 .src-badge.local { background: rgba(0, 230, 118, 0.2); color: var(--green); }
 .src-badge.rb { background: rgba(255, 112, 67, 0.24); color: #ffab91; border: 1px solid rgba(255, 112, 67, 0.45); }
 .src-badge.usb { background: rgba(0, 229, 255, 0.2); color: var(--accent-a); }
+.src-badge.sc { background: rgba(255, 85, 0, 0.24); color: #ff9e66; border: 1px solid rgba(255, 85, 0, 0.5); }
 .src-badge.aiff { background: rgba(255, 214, 0, 0.18); color: #ffd740; }
 
 .cue-dots-wrap {
@@ -1598,6 +1616,104 @@ html, body {
   background: rgba(255, 59, 92, 0.15);
   border: 1px solid var(--red);
   color: #ffcdd2;
+}
+
+/* ==================== SOUNDCLOUD MODAL ==================== */
+.sc-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sc-conn-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+.sc-conn-badge.ready {
+  background: rgba(255, 171, 0, 0.2);
+  color: #ffd54f;
+}
+
+.sc-conn-badge.connected {
+  background: rgba(0, 230, 118, 0.2);
+  color: var(--green);
+}
+
+.sc-link {
+  color: #ff9e66;
+  text-decoration: underline;
+}
+
+.sc-creds-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sc-account-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.sc-account-actions .hidden {
+  display: none;
+}
+
+.sc-results-list {
+  max-height: 210px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sc-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #141a29;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+
+.sc-result-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.sc-result-title {
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sc-result-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.sc-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .track-name { font-weight: 700; color: var(--text-primary); }

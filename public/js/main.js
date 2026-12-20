@@ -67,6 +67,7 @@ class MixDeckApp {
       (msg) => this.showToast(msg)
     );
     this._bindUsbRekordboxModal();
+    this._bindSoundCloudModal();
 
     // Unlock Web Audio on first user gesture
     const unlock = () => {
@@ -808,6 +809,232 @@ class MixDeckApp {
     });
   }
 
+  // ==================== SOUNDCLOUD MODAL ====================
+
+  _bindSoundCloudModal() {
+    const modal = document.getElementById('sc-modal');
+    const openBtn = document.getElementById('btn-soundcloud');
+    const closeBtn = document.getElementById('btn-close-sc');
+    const statusBox = document.getElementById('sc-status-banner');
+    const connBadge = document.getElementById('sc-conn-badge');
+    const redirectCode = document.getElementById('sc-redirect-uri');
+
+    const clientIdInput = document.getElementById('sc-client-id');
+    const clientSecretInput = document.getElementById('sc-client-secret');
+    const saveCredsBtn = document.getElementById('btn-sc-save-creds');
+    const oauthLoginBtn = document.getElementById('btn-sc-oauth-login');
+    const loadLikesBtn = document.getElementById('btn-sc-load-likes');
+    const disconnectBtn = document.getElementById('btn-sc-disconnect');
+
+    const urlInput = document.getElementById('sc-url-input');
+    const resolveBtn = document.getElementById('btn-sc-resolve');
+    const searchInput = document.getElementById('sc-search-input');
+    const searchBtn = document.getElementById('btn-sc-search');
+    const resultsWrap = document.getElementById('sc-results-list');
+
+    const setBanner = (msg, isError = false) => {
+      statusBox.textContent = msg;
+      statusBox.classList.remove('hidden', 'error', 'success');
+      statusBox.classList.add(isError ? 'error' : 'success');
+    };
+
+    const refreshStatus = async () => {
+      try {
+        const res = await fetch('/api/soundcloud/status');
+        const st = await res.json();
+        if (redirectCode && st.redirect_uri) {
+          redirectCode.textContent = st.redirect_uri;
+        }
+        if (st.user_connected && st.user) {
+          connBadge.textContent = `● Connecté : ${st.user.username}`;
+          connBadge.className = 'sc-conn-badge connected';
+          oauthLoginBtn.classList.add('hidden');
+          loadLikesBtn.classList.remove('hidden');
+          disconnectBtn.classList.remove('hidden');
+        } else if (st.configured) {
+          connBadge.textContent = `● API prête (${st.client_id_preview})`;
+          connBadge.className = 'sc-conn-badge ready';
+          oauthLoginBtn.classList.remove('hidden');
+          loadLikesBtn.classList.add('hidden');
+          disconnectBtn.classList.remove('hidden');
+        } else {
+          connBadge.textContent = '○ Non configuré';
+          connBadge.className = 'sc-conn-badge';
+          oauthLoginBtn.classList.add('hidden');
+          loadLikesBtn.classList.add('hidden');
+          disconnectBtn.classList.add('hidden');
+        }
+      } catch (_) {
+        connBadge.textContent = '○ Serveur local requis';
+        connBadge.className = 'sc-conn-badge';
+      }
+    };
+
+    const renderSearchResults = (tracks) => {
+      if (!tracks || tracks.length === 0) {
+        resultsWrap.innerHTML = '<div class="usb-empty">Aucun résultat lisible en streaming API pour cette recherche.</div>';
+        return;
+      }
+      resultsWrap.innerHTML = '';
+      for (const tr of tracks) {
+        const row = document.createElement('div');
+        row.className = 'sc-result-row';
+        const durTxt = tr.duration ? this._formatMinSec(tr.duration) : '--:--';
+        const bpmTxt = tr.bpm ? `${Number(tr.bpm).toFixed(0)} BPM` : 'BPM auto';
+        const previewTag = tr.access === 'preview' ? '<span class="src-badge aiff">30s</span>' : '';
+
+        row.innerHTML = `
+          <div class="sc-result-info">
+            <div class="sc-result-title">${tr.title.replace(/</g, '&lt;')} ${previewTag}</div>
+            <div class="sc-result-meta">${tr.artist.replace(/</g, '&lt;')} · ${tr.genre.replace(/</g, '&lt;')} · <span class="mono">${bpmTxt}</span> · <span class="mono">${durTxt}</span></div>
+          </div>
+          <div class="sc-result-actions">
+            <button class="btn-load-deck deck-a" data-deck="A">Platine A</button>
+            <button class="btn-load-deck deck-b" data-deck="B">Platine B</button>
+            <button class="micro-btn btn-add-crate" title="Ajouter au Bac à Disques">+ Bac</button>
+          </div>
+        `;
+
+        row.querySelectorAll('.btn-load-deck').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.library.ingestSoundCloudData({ tracks: [tr], playlists: [] }, false);
+            modal.classList.add('hidden');
+            this.loadTrackToDeck(tr, btn.dataset.deck);
+          });
+        });
+
+        row.querySelector('.btn-add-crate').addEventListener('click', (e) => {
+          this.library.ingestSoundCloudData({ tracks: [tr], playlists: [] }, true);
+          e.currentTarget.textContent = '✓ Ajouté';
+          e.currentTarget.disabled = true;
+        });
+
+        resultsWrap.appendChild(row);
+      }
+    };
+
+    openBtn.addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      refreshStatus();
+    });
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    // Save API credentials & validate via OAuth 2.1 client_credentials
+    saveCredsBtn.addEventListener('click', async () => {
+      const cid = clientIdInput.value.trim();
+      const csec = clientSecretInput.value.trim();
+      if (!cid || !csec) {
+        setBanner('Veuillez renseigner votre Client ID et votre Client Secret SoundCloud.', true);
+        return;
+      }
+      setBanner('Validation des identifiants OAuth 2.1 auprès de SoundCloud…');
+      try {
+        const res = await fetch('/api/soundcloud/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ client_id: cid, client_secret: csec }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Échec authentification');
+        clientSecretInput.value = '';
+        setBanner('✓ API SoundCloud connectée ! Vous pouvez rechercher, coller un lien ou connecter votre compte.');
+        refreshStatus();
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    });
+
+    // OAuth 2.1 + PKCE User Login popup
+    oauthLoginBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/soundcloud/auth-url', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Impossible de lancer OAuth');
+        window.open(data.url, 'mixdeck-sc-oauth', 'width=520,height=680');
+        setBanner('Fenêtre de connexion SoundCloud ouverte — autorisez l\'accès puis revenez ici.');
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    });
+
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'mixdeck-soundcloud-oauth') {
+        setBanner(e.data.message || (e.data.ok ? 'Connecté à SoundCloud !' : 'Erreur OAuth'), !e.data.ok);
+        refreshStatus();
+      }
+    });
+
+    // Load User Likes & Playlists
+    loadLikesBtn.addEventListener('click', async () => {
+      setBanner('Chargement de vos Likes et Playlists SoundCloud…');
+      try {
+        const res = await fetch('/api/soundcloud/my-library');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur chargement bibliothèque');
+        const stats = this.library.ingestSoundCloudData(data, true);
+        setBanner(`✓ ${stats.totalReturned} piste(s) et ${stats.playlistCount} playlist(s) SoundCloud ajoutées au Bac à Disques !`);
+        this.showToast(`SoundCloud : ${stats.totalReturned} pistes chargées dans le Bac`);
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    });
+
+    // Disconnect
+    disconnectBtn.addEventListener('click', async () => {
+      await fetch('/api/soundcloud/disconnect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clear_all: false }),
+      });
+      setBanner('Compte SoundCloud déconnecté.');
+      refreshStatus();
+    });
+
+    // Resolve SoundCloud URL
+    const doResolve = async () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      setBanner('Résolution du lien SoundCloud…');
+      try {
+        const res = await fetch('/api/soundcloud/resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Lien introuvable');
+        const stats = this.library.ingestSoundCloudData(data, true);
+        renderSearchResults(data.tracks || []);
+        setBanner(`✓ ${stats.totalReturned} piste(s) résolue(s) et prête(s) en streaming (sans téléchargement disque) !`);
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    };
+    resolveBtn.addEventListener('click', doResolve);
+    urlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doResolve(); });
+
+    // Search SoundCloud
+    const doSearch = async () => {
+      const q = searchInput.value.trim();
+      if (!q) return;
+      setBanner(`Recherche SoundCloud : "${q}"…`);
+      try {
+        const res = await fetch(`/api/soundcloud/search?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur recherche');
+        renderSearchResults(data.tracks || []);
+        setBanner(`✓ ${(data.tracks || []).length} résultat(s) trouvé(s) sur SoundCloud.`);
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    };
+    searchBtn.addEventListener('click', doSearch);
+    searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+  }
+
   // ==================== DRAG & DROP ====================
 
   _bindDragAndDrop() {
@@ -872,6 +1099,7 @@ class MixDeckApp {
       if (k === 'escape') {
         document.getElementById('help-modal').classList.add('hidden');
         document.getElementById('usb-modal').classList.add('hidden');
+        document.getElementById('sc-modal').classList.add('hidden');
         return;
       }
 

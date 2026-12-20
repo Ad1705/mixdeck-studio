@@ -448,9 +448,10 @@
             <button class="lib-filter-btn active" data-filter="all">Tout</button>
             <button class="lib-filter-btn" data-filter="demo">Studio (6)</button>
             <button class="lib-filter-btn" data-filter="usb_rb">USB / Rekordbox</button>
+            <button class="lib-filter-btn" data-filter="soundcloud">SoundCloud</button>
             <button class="lib-filter-btn" data-filter="local">Locaux</button>
           </div>
-          <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox ou dossier USB">
+          <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox, SoundCloud ou dossier USB">
             <option value="all">Toutes les playlists</option>
           </select>
         </div>
@@ -459,6 +460,7 @@
           <input type="file" id="library-file-input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aiff,.aif,.aifc" multiple hidden />
           <input type="file" id="library-folder-input" webkitdirectory directory multiple hidden />
           <input type="file" id="rekordbox-xml-input" accept=".xml,application/xml,text/xml" hidden />
+          <button id="btn-soundcloud" class="sc-open-btn" title="Connecter SoundCloud (API officielle OAuth 2.1) pour mixer des pistes en streaming sans les télécharger">☁️ SoundCloud</button>
           <button id="btn-usb-rekordbox" class="usb-rb-btn" title="Ouvrir une clé USB, une bibliothèque Rekordbox (CDJ / Plus) ou importer/exporter rekordbox.xml">🔌 USB / Rekordbox</button>
           <button id="btn-import-files" class="import-btn" title="Importer des fichiers audio (MP3, WAV, AIFF, FLAC, M4A, OGG)">+ Fichiers</button>
         </div>
@@ -483,6 +485,61 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- ==================== SOUNDCLOUD STREAMING MODAL ==================== -->
+    <div id="sc-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>☁️ SoundCloud Streaming (API Officielle OAuth 2.1)</h2>
+            <span id="sc-conn-badge" class="sc-conn-badge">○ Non configuré</span>
+          </div>
+          <button id="btn-close-sc" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <div id="sc-status-banner" class="usb-status hidden"></div>
+
+          <!-- Section 1: OAuth 2.1 App Config & Account Login -->
+          <div class="usb-panel">
+            <h3>1. Connexion API SoundCloud (en streaming RAM, sans téléchargement disque)</h3>
+            <p class="usb-desc">
+              Créez une application gratuite sur <a href="https://soundcloud.com/you/apps" target="_blank" rel="noopener" class="sc-link">soundcloud.com/you/apps</a>
+              avec comme <em>Redirect URI</em> : <code id="sc-redirect-uri">http://127.0.0.1:8080/api/soundcloud/callback</code>.
+              Vos identifiants restent stockés uniquement en local (<code>.soundcloud_config.json</code>, ignoré par Git).
+            </p>
+            <div class="sc-creds-row">
+              <input type="text" id="sc-client-id" class="usb-path-input mono" placeholder="SoundCloud Client ID" />
+              <input type="password" id="sc-client-secret" class="usb-path-input mono" placeholder="SoundCloud Client Secret" />
+              <button id="btn-sc-save-creds" class="sc-open-btn">Enregistrer</button>
+            </div>
+            <div class="sc-account-actions">
+              <button id="btn-sc-oauth-login" class="top-btn primary-outline hidden">🔑 Se connecter à mon compte SoundCloud</button>
+              <button id="btn-sc-load-likes" class="sc-open-btn hidden">♥ Charger mes Likes &amp; Playlists</button>
+              <button id="btn-sc-disconnect" class="micro-btn hidden">Déconnecter le compte</button>
+            </div>
+          </div>
+
+          <!-- Section 2: Direct SoundCloud Link -->
+          <div class="usb-panel">
+            <h3>2. Coller un lien SoundCloud (piste, playlist ou profil)</h3>
+            <div class="usb-path-row">
+              <input type="url" id="sc-url-input" class="usb-path-input" placeholder="https://soundcloud.com/artiste/morceau-ou-playlist" />
+              <button id="btn-sc-resolve" class="sc-open-btn">Charger le lien</button>
+            </div>
+          </div>
+
+          <!-- Section 3: Search SoundCloud -->
+          <div class="usb-panel">
+            <h3>3. Rechercher un morceau sur SoundCloud</h3>
+            <div class="usb-path-row">
+              <input type="search" id="sc-search-input" class="usb-path-input" placeholder="Rechercher un artiste, titre, remix, techno, house…" />
+              <button id="btn-sc-search" class="import-btn">Rechercher</button>
+            </div>
+            <div id="sc-results-list" class="sc-results-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== USB & REKORDBOX MODAL ==================== -->
     <div id="usb-modal" class="modal-backdrop hidden">

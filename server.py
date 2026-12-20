@@ -30,10 +30,13 @@ from rekordbox_parser import (
     parse_rekordbox_xml,
     scan_usb_or_folder,
 )
+from soundcloud_client import SoundCloudClient, SoundCloudError
 
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = BASE_DIR / "public"
 TRACKS_DIR = BASE_DIR / "tracks"
+SC_CLIENT = SoundCloudClient(BASE_DIR / ".soundcloud_config.json")
+ACTIVE_PORT = 8080
 
 # Ensure proper MIME types on all platforms
 mimetypes.add_type("application/javascript", ".js")
@@ -135,6 +138,45 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._serve_audio_path(target)
             return
 
+        if path == "/api/soundcloud/status":
+            self._send_json(SC_CLIENT.get_public_status(ACTIVE_PORT))
+            return
+
+        if path == "/api/soundcloud/callback":
+            self._handle_sc_callback(parsed.query)
+            return
+
+        if path == "/api/soundcloud/search":
+            qs = urllib.parse.parse_qs(parsed.query)
+            q = (qs.get("q") or [""])[0]
+            try:
+                tracks = SC_CLIENT.search_tracks(q)
+                self._send_json({"tracks": tracks})
+            except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path == "/api/soundcloud/my-library":
+            try:
+                data = SC_CLIENT.get_my_library()
+                self._send_json(data)
+            except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path.startswith("/api/soundcloud/stream/"):
+            tid = path[len("/api/soundcloud/stream/") :].strip("/")
+            try:
+                audio_bytes, ctype = SC_CLIENT.fetch_track_audio_bytes(tid)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(audio_bytes)))
+                self.end_headers()
+                self.wfile.write(audio_bytes)
+            except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
         if path.startswith("/tracks/"):
             self._handle_track_file(urllib.parse.unquote(path[len("/tracks/") :]))
             return
@@ -155,6 +197,43 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/rekordbox/export-xml":
             self._handle_export_xml()
+            return
+
+        if path == "/api/soundcloud/config":
+            try:
+                body = self._read_json_body()
+                status = SC_CLIENT.configure(body.get("client_id", ""), body.get("client_secret", ""))
+                status["redirect_uri"] = f"http://127.0.0.1:{ACTIVE_PORT}/api/soundcloud/callback"
+                self._send_json(status)
+            except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path == "/api/soundcloud/auth-url":
+            try:
+                redirect_uri = f"http://127.0.0.1:{ACTIVE_PORT}/api/soundcloud/callback"
+                url = SC_CLIENT.start_user_oauth(redirect_uri)
+                self._send_json({"url": url, "redirect_uri": redirect_uri})
+            except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path == "/api/soundcloud/disconnect":
+            body = self._read_json_body()
+            if body.get("clear_all"):
+                SC_CLIENT.clear_all()
+            else:
+                SC_CLIENT.disconnect_user()
+            self._send_json(SC_CLIENT.get_public_status(ACTIVE_PORT))
+            return
+
+        if path == "/api/soundcloud/resolve":
+            try:
+                body = self._read_json_body()
+                data = SC_CLIENT.resolve_url(body.get("url", ""))
+                self._send_json(data)
+            except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
             return
 
         self.send_error(404, "Unknown API endpoint")
@@ -240,6 +319,48 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             self._send_json({"error": f"Erreur export rekordbox.xml : {e}"}, status=500)
 
+    def _handle_sc_callback(self, query_str: str):
+        qs = urllib.parse.parse_qs(query_str)
+        code = (qs.get("code") or [""])[0]
+        state_tok = (qs.get("state") or [""])[0]
+        err = (qs.get("error") or [""])[0]
+
+        if err:
+            html = self._oauth_popup_html(False, f"Connexion annulée ou refusée ({err}).")
+        elif not code or not state_tok:
+            html = self._oauth_popup_html(False, "Paramètres OAuth manquants dans le callback SoundCloud.")
+        else:
+            try:
+                user = SC_CLIENT.complete_user_oauth(code, state_tok)
+                html = self._oauth_popup_html(True, f"Connecté à SoundCloud en tant que {user['username']} !")
+            except SoundCloudError as e:
+                html = self._oauth_popup_html(False, str(e))
+
+        payload = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    @staticmethod
+    def _oauth_popup_html(ok: bool, message: str) -> str:
+        safe_msg = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        js_flag = "true" if ok else "false"
+        return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>SoundCloud — MixDeck Studio</title>
+<style>body{{background:#0d111b;color:#f1f5f9;font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;text-align:center}}
+.box{{background:#151a28;border:1px solid rgba(255,112,67,.5);border-radius:10px;padding:24px 28px;max-width:420px}}
+h2{{margin:0 0 8px;color:{'#00e676' if ok else '#ff5252'}}}p{{color:#94a3b8;font-size:13px}}</style></head>
+<body><div class="box"><h2>{'✓ Connexion réussie' if ok else 'Erreur SoundCloud'}</h2><p>{safe_msg}</p>
+<p style="font-size:11px;margin-top:12px">Vous pouvez fermer cette fenêtre.</p></div>
+<script>
+if (window.opener) {{
+  window.opener.postMessage({{ type: 'mixdeck-soundcloud-oauth', ok: {js_flag}, message: {json.dumps(message)} }}, '*');
+  if ({js_flag}) setTimeout(() => window.close(), 900);
+}}
+</script></body></html>"""
+
     def log_message(self, format, *args):
         sys.stderr.write(f"[MixDeck] {self.address_string()} - {format % args}\n")
 
@@ -250,11 +371,13 @@ class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def main():
+    global ACTIVE_PORT
     port = int(os.environ.get("PORT", "8080"))
     no_open = "--no-open" in sys.argv
     for arg in sys.argv[1:]:
         if arg.isdigit():
             port = int(arg)
+    ACTIVE_PORT = port
 
     TRACKS_DIR.mkdir(exist_ok=True)
 

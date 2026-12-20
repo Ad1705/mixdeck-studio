@@ -18,3 +18,6 @@ tracks/*
 MixDeck-Session-*.webm
 MixDeck-Session-*.wav
 mixdeck-rekordbox.xml
+
+# Local SoundCloud API credentials (never commit!)
+.soundcloud_config.json
