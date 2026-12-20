@@ -21,6 +21,10 @@ import { AcademyManager } from './ui/AcademyManager.js';
 import { FeatureManager } from './ui/FeatureManager.js';
 import { MixCoach } from './ui/MixCoach.js';
 import { SetPlanner } from './ui/SetPlanner.js';
+import { MixGuide } from './ui/MixGuide.js';
+
+const PITCH_PLAY_SEMITONES = [-3, -2, -1, 0, 2, 4, 5, 7];
+const PITCH_PLAY_LABELS = ['-3st', '-2st', '-1st', '0 ★', '+2st', '+4st', '+5st', '+7st'];
 
 class MixDeckApp {
   constructor() {
@@ -51,8 +55,9 @@ class MixDeckApp {
     this._cueSaveTimers = { A: null, B: null };
 
     // Load generation counters & AbortControllers to cancel stale downloads on rapid track clicks
-    this._loadSeq = { A: 0, B: 0 };
-    this._loadAbort = { A: null, B: null };
+    this._loadSeq = { A: 0, B: 0, C: 0, D: 0 };
+    this._loadAbort = { A: null, B: null, C: null, D: null };
+    this._previewSeq = 0;
     this._lastRefKey = undefined;
     this._lastMidiLedMs = 0;
     this._midiLedBuf = {};
@@ -62,9 +67,12 @@ class MixDeckApp {
     this._dom = {
       A: this._cacheDeckDom('a'),
       B: this._cacheDeckDom('b'),
+      C: this._cacheMiniDeckDom('c'),
+      D: this._cacheMiniDeckDom('d'),
       phaseInd: document.getElementById('phase-indicator'),
       phaseStatus: document.getElementById('phase-status'),
       recLabel: document.getElementById('rec-label'),
+      micLed: document.getElementById('mic-led'),
     };
 
     // UI references
@@ -97,9 +105,11 @@ class MixDeckApp {
     // Build Rotary Knobs
     this._initKnobs();
 
-    // Bind Deck A & B Controls
+    // Bind Deck A & B Controls + Mini-Decks C & D
     this._bindDeck('A', this.engine.deckA, this.engine.deckB, this.jogA);
     this._bindDeck('B', this.engine.deckB, this.engine.deckA, this.jogB);
+    this._bindMiniDeck('C', this.engine.deckC);
+    this._bindMiniDeck('D', this.engine.deckD);
 
     // Bind Mixer, FX, Sampler, Topbar, Modals, Drag & Drop, Keyboard
     this._bindMixer();
@@ -115,6 +125,7 @@ class MixDeckApp {
       (track, deckId) => this.loadTrackToDeck(track, deckId),
       (msg) => this.showToast(msg)
     );
+    this.library.setPreviewHandler((track) => this._previewLibraryTrack(track));
     this._bindUsbRekordboxModal();
     this._bindSoundCloudModal();
     this._bindAudiusModal();
@@ -124,6 +135,7 @@ class MixDeckApp {
     this._bindHardwareExportModal();
     this.academy = new AcademyManager(this);
     this.mixCoach = new MixCoach(this);
+    this.mixGuide = new MixGuide(this);
     this.setPlanner = new SetPlanner(this);
     this.features = new FeatureManager(this);
 
@@ -297,20 +309,137 @@ class MixDeckApp {
     };
   }
 
+  _cacheMiniDeckDom(p) {
+    return {
+      playBtn: document.getElementById(`${p}-play`),
+      title: document.getElementById(`${p}-title`),
+      bpm: document.getElementById(`${p}-bpm`),
+      time: document.getElementById(`${p}-time`),
+      loopBtn: document.getElementById(`${p}-loop4`),
+      lowKillBtn: document.getElementById(`${p}-lowkill`),
+      pflBtn: document.getElementById(`${p}-pfl`),
+      progressFill: document.getElementById(`${p}-progress-fill`),
+      progressTrack: document.getElementById(`${p}-progress-track`),
+      fader: document.getElementById(`${p}-fader`),
+    };
+  }
+
   _setText(el, val) {
-    if (el._lastText === val) return;
+    if (!el || el._lastText === val) return;
     el._lastText = val;
     el.textContent = val;
   }
 
   _toggleClass(el, cls, active) {
+    if (!el) return;
     const key = `_cls_${cls}`;
     if (el[key] === active) return;
     el[key] = active;
     el.classList.toggle(cls, active);
   }
 
+  async _previewLibraryTrack(trackItem) {
+    this.engine.resume();
+    if (this.library.previewingTrackId === trackItem.id || this.engine._previewTrackId === trackItem.id) {
+      this._previewSeq++;
+      this.engine.stopPreview();
+      this.library.setPreviewingTrack(null);
+      return;
+    }
+
+    const seq = ++this._previewSeq;
+    this.library.setPreviewingTrack(trackItem.id);
+    try {
+      let audioBuffer;
+      if (trackItem.source === 'demo') {
+        audioBuffer = await DemoSynthesizer.renderTrack(trackItem.demoId, this.engine.ctx);
+      } else if (trackItem.file) {
+        const arrBuf = await trackItem.file.arrayBuffer();
+        audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
+      } else if (trackItem.url) {
+        const res = await fetch(trackItem.url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arrBuf = await res.arrayBuffer();
+        audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
+      } else {
+        throw new Error('Source audio indisponible');
+      }
+      if (this._previewSeq !== seq) return;
+      this.engine.playPreview(trackItem.id, audioBuffer, () => {
+        if (this._previewSeq === seq) this.library.setPreviewingTrack(null);
+      });
+    } catch (err) {
+      if (this._previewSeq === seq) {
+        this.library.setPreviewingTrack(null);
+        this.showToast(`Pré-écoute impossible pour "${trackItem.title}"`);
+      }
+    }
+  }
+
+  async _loadTrackToMiniDeck(trackItem, deckId, opts = {}) {
+    const seq = ++this._loadSeq[deckId];
+    if (this._loadAbort[deckId]) {
+      try { this._loadAbort[deckId].abort(); } catch (_) {}
+    }
+    const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    this._loadAbort[deckId] = abortCtrl;
+
+    const deck = deckId === 'C' ? this.engine.deckC : this.engine.deckD;
+    const dom = this._dom[deckId];
+    if (dom?.title) dom.title.textContent = `Chargement : ${trackItem.title}…`;
+
+    try {
+      let audioBuffer;
+      const hints = {};
+      if (trackItem.bpm) hints.knownBpm = Number(trackItem.bpm);
+      if (typeof trackItem.firstBeat === 'number') hints.knownFirstBeat = trackItem.firstBeat;
+
+      if (trackItem.source === 'demo') {
+        audioBuffer = await DemoSynthesizer.renderTrack(trackItem.demoId, this.engine.ctx);
+        hints.knownBpm = trackItem.bpm;
+        hints.knownFirstBeat = 0;
+      } else if (trackItem.file) {
+        const arrBuf = await trackItem.file.arrayBuffer();
+        audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
+      } else if (trackItem.url) {
+        const fetchOpts = abortCtrl ? { signal: abortCtrl.signal } : undefined;
+        const res = await fetch(trackItem.url, fetchOpts);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arrBuf = await res.arrayBuffer();
+        audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
+      } else {
+        throw new Error('Source audio non supportée');
+      }
+
+      if (this._loadSeq[deckId] !== seq) return;
+      const analysis = TrackAnalyzer.analyze(audioBuffer, hints);
+      deck.loadTrack(audioBuffer, analysis, {
+        id: trackItem.id,
+        title: trackItem.title,
+        artist: trackItem.artist,
+        key: trackItem.key || '—',
+        genre: trackItem.genre,
+      });
+
+      if (dom?.title) dom.title.textContent = `${trackItem.title} — ${trackItem.artist}`;
+      if (dom?.bpm) dom.bpm.textContent = analysis.bpm.toFixed(1);
+      if (dom?.loopBtn) dom.loopBtn.classList.remove('active');
+      this.library.setLoadedTrack(deckId, trackItem.id);
+      if (!opts.silent) {
+        this.showToast(`Mini-Platine ${deckId} : ${trackItem.title} (${analysis.bpm.toFixed(1)} BPM)`);
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (this._loadSeq[deckId] !== seq) return;
+      if (dom?.title) dom.title.textContent = `Mini-Platine ${deckId} — Erreur de chargement`;
+      this.showToast(`Impossible de charger "${trackItem.title}" sur ${deckId}`);
+    }
+  }
+
   async loadTrackToDeck(trackItem, deckId, opts = {}) {
+    if (deckId === 'C' || deckId === 'D') {
+      return this._loadTrackToMiniDeck(trackItem, deckId, opts);
+    }
     const seq = ++this._loadSeq[deckId];
     if (this._loadAbort[deckId]) {
       try { this._loadAbort[deckId].abort(); } catch (_) {}
@@ -786,11 +915,30 @@ class MixDeckApp {
       this._updateLoopButtonsUI(deckId);
     });
 
-    // 8 Hot Cue Pads
+    // Pitch Play Toggle (turns 8 Hot Cue pads into 8 musical semitone notes)
+    const pitchPlayBtn = document.getElementById(`${p}-pitchplay-btn`);
+    if (pitchPlayBtn) {
+      pitchPlayBtn.addEventListener('click', () => {
+        const next = !deck.pitchPlayMode;
+        this.setPitchPlayMode(deckId, next);
+        this.showToast(
+          next
+            ? `Platine ${deckId} : Mode Pitch Play actif (jouez les pads 1–8 comme un clavier musical !)`
+            : `Platine ${deckId} : Retour en mode Hot Cues standard`
+        );
+      });
+    }
+
+    // 8 Hot Cue Pads (or Pitch Play musical pads when active)
     const pads = document.querySelectorAll(`#${p}-hotcues .hotcue-pad`);
     pads.forEach((pad) => {
       const idx = parseInt(pad.dataset.index, 10);
       pad.addEventListener('click', (e) => {
+        this.engine.resume();
+        if (deck.pitchPlayMode) {
+          deck.triggerPitchPlay(PITCH_PLAY_SEMITONES[idx] ?? 0);
+          return;
+        }
         if (e.shiftKey) {
           deck.clearHotCue(idx);
         } else {
@@ -800,9 +948,85 @@ class MixDeckApp {
       });
       pad.addEventListener('contextmenu', (e) => {
         e.preventDefault();
+        if (deck.pitchPlayMode) return;
         deck.clearHotCue(idx);
         this._updateHotCuePadsUI(deckId);
       });
+    });
+  }
+
+  setPitchPlayMode(deckId, enabled) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const p = deckId.toLowerCase();
+    deck.setPitchPlayMode(Boolean(enabled));
+    document.getElementById(`${p}-pitchplay-btn`)?.classList.toggle('active', deck.pitchPlayMode);
+    document.getElementById(`${p}-hotcues`)?.classList.toggle('pitchplay-active', deck.pitchPlayMode);
+    this._updateHotCuePadsUI(deckId, { skipSave: true });
+  }
+
+  _bindMiniDeck(deckId, deck) {
+    const p = deckId.toLowerCase();
+    const playBtn = document.getElementById(`${p}-play`);
+    const cueBtn = document.getElementById(`${p}-cue`);
+    const syncBtn = document.getElementById(`${p}-sync`);
+    const loopBtn = document.getElementById(`${p}-loop4`);
+    const lowKillBtn = document.getElementById(`${p}-lowkill`);
+    const pflBtn = document.getElementById(`${p}-pfl`);
+    const fader = document.getElementById(`${p}-fader`);
+    const trackEl = document.getElementById(`${p}-progress-track`);
+
+    playBtn?.addEventListener('click', () => {
+      this.engine.resume();
+      deck.togglePlay();
+    });
+    cueBtn?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.engine.resume();
+      cueBtn.classList.add('active');
+      deck.cueDown();
+    });
+    const relCue = () => {
+      cueBtn?.classList.remove('active');
+      deck.cueUp();
+    };
+    cueBtn?.addEventListener('pointerup', relCue);
+    cueBtn?.addEventListener('pointerleave', relCue);
+
+    syncBtn?.addEventListener('click', () => {
+      if (this.blindMode) return;
+      const master = this.engine.deckA.isPlaying ? this.engine.deckA
+        : (this.engine.deckB.isPlaying ? this.engine.deckB : (this.engine.deckA.buffer ? this.engine.deckA : this.engine.deckB));
+      if (!master || !master.buffer) return;
+      deck.syncTo(master, true);
+      this.showToast(`Mini-Platine ${deckId} synchronisée sur ${master.getEffectiveBpm().toFixed(1)} BPM`);
+    });
+
+    loopBtn?.addEventListener('click', () => {
+      deck.setAutoLoop(4);
+      loopBtn.classList.toggle('active', deck.loopActive);
+    });
+
+    lowKillBtn?.addEventListener('click', () => {
+      const next = !deck.eqKills.low;
+      deck.setEqKill('low', next);
+      lowKillBtn.classList.toggle('active', next);
+    });
+
+    pflBtn?.addEventListener('click', () => {
+      const next = !deck.pflActive;
+      this.engine.setDeckPfl(deckId, next);
+      pflBtn.classList.toggle('active', next);
+    });
+
+    fader?.addEventListener('input', () => {
+      deck.setChannelFader(parseFloat(fader.value));
+    });
+
+    trackEl?.addEventListener('click', (e) => {
+      if (!deck.buffer || !deck.duration) return;
+      const rect = trackEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      deck.seek(ratio * deck.duration);
     });
   }
 
@@ -844,8 +1068,23 @@ class MixDeckApp {
     const p = deckId.toLowerCase();
     const pads = document.querySelectorAll(`#${p}-hotcues .hotcue-pad`);
     pads.forEach((pad, idx) => {
-      const hc = deck.hotCues[idx];
+      const span = pad.querySelector('span');
       const small = pad.querySelector('small');
+      if (deck.pitchPlayMode) {
+        const semi = PITCH_PLAY_SEMITONES[idx] ?? 0;
+        pad.classList.remove('set');
+        pad.classList.toggle('pitch-root', semi === 0);
+        pad.style.background = '';
+        pad.style.boxShadow = '';
+        if (span) span.textContent = PITCH_PLAY_LABELS[idx] || `${semi}st`;
+        if (small) small.textContent = semi === 0 ? 'ORIGINAL' : `${semi > 0 ? '+' : ''}${semi}`;
+        pad.title = `Pitch Play (${semi > 0 ? '+' : ''}${semi} demi-tons)`;
+        return;
+      }
+
+      pad.classList.remove('pitch-root');
+      if (span) span.textContent = String(idx + 1);
+      const hc = deck.hotCues[idx];
       if (hc) {
         pad.classList.add('set');
         pad.style.background = hc.color;
@@ -860,9 +1099,11 @@ class MixDeckApp {
         small.textContent = '--:--';
       }
     });
-    this._persistDeckCuesToLibrary(deckId);
-    if (!opts.skipSave) {
-      this._saveDeckStateToCueStore(deckId);
+    if (!deck.pitchPlayMode) {
+      this._persistDeckCuesToLibrary(deckId);
+      if (!opts.skipSave) {
+        this._saveDeckStateToCueStore(deckId);
+      }
     }
   }
 
@@ -1217,6 +1458,54 @@ class MixDeckApp {
       const next = !this.engine.fxState.enabled;
       this.engine.setFxParams({ enabled: next });
       fxOnBtn.classList.toggle('active', next);
+    });
+
+    // Sound Color FX Mode Selector (Filter / Noise / Dub Echo / Sweep / Crush)
+    const CFX_LABELS = { filter: 'FILTER', noise: 'NOISE', echo: 'ECHO', sweep: 'SWEEP', crush: 'CRUSH' };
+    this.setColorFxMode = (mode, silent = false) => {
+      const valid = CFX_LABELS[mode] ? mode : 'filter';
+      this.engine.deckA.setColorFxMode(valid);
+      this.engine.deckB.setColorFxMode(valid);
+      this.knobs['a-filter']?.setLabel(CFX_LABELS[valid]);
+      this.knobs['b-filter']?.setLabel(CFX_LABELS[valid]);
+      document.querySelectorAll('.cfx-btn').forEach((b) => b.classList.toggle('active', b.dataset.cfx === valid));
+      if (!silent) this.showToast(`Color FX : ${CFX_LABELS[valid]} sélectionné sur les 2 voies`);
+    };
+    document.querySelectorAll('.cfx-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.resume();
+        this.setColorFxMode(btn.dataset.cfx, false);
+      });
+    });
+
+    // Live Microphone & Auto-Talkover Bar
+    const micToggleBtn = document.getElementById('btn-mic-toggle');
+    const micTalkBtn = document.getElementById('btn-mic-talkover');
+    const micLevel = document.getElementById('mic-level');
+    micToggleBtn?.addEventListener('click', async () => {
+      this.engine.resume();
+      if (!this.engine.micActive) {
+        try {
+          await this.engine.enableMic();
+          micToggleBtn.classList.add('active');
+          this.showToast('🎙️ Micro activé (Talkover baisse la musique quand vous parlez)');
+        } catch (err) {
+          this.showToast(`Impossible d'activer le micro : ${err.message || 'permission refusée'}`);
+        }
+      } else {
+        this.engine.disableMic();
+        micToggleBtn.classList.remove('active');
+        this.showToast('🎙️ Micro coupé');
+      }
+    });
+    micTalkBtn?.addEventListener('click', () => {
+      const next = !this.engine.talkoverEnabled;
+      this.engine.setTalkover(next);
+      micTalkBtn.classList.toggle('active', next);
+      this.showToast(next ? 'Talkover automatique activé (−11 dB)' : 'Talkover désactivé');
+    });
+    micLevel?.addEventListener('input', () => {
+      this.engine.setMicGain(parseFloat(micLevel.value));
     });
 
     // 8 Customizable Sampler Pads (Left click = Play, Right click or Drag&Drop = Custom audio file!)
@@ -2463,6 +2752,8 @@ class MixDeckApp {
 
     setupDropTarget(document.getElementById('deck-a'), 'A');
     setupDropTarget(document.getElementById('deck-b'), 'B');
+    setupDropTarget(document.getElementById('deck-c'), 'C');
+    setupDropTarget(document.getElementById('deck-d'), 'D');
     setupDropTarget(document.getElementById('library-section'), null);
   }
 
@@ -2618,9 +2909,13 @@ class MixDeckApp {
         this._updateLoopButtonsUI(deckId);
       } else if (sub.startsWith('hotcue.')) {
         const idx = parseInt(sub.slice(7), 10);
-        if (e.shiftKey) deck.clearHotCue(idx);
-        else deck.triggerHotCue(idx);
-        this._updateHotCuePadsUI(deckId);
+        if (deck.pitchPlayMode) {
+          deck.triggerPitchPlay(PITCH_PLAY_SEMITONES[idx] ?? 0);
+        } else {
+          if (e.shiftKey) deck.clearHotCue(idx);
+          else deck.triggerHotCue(idx);
+          this._updateHotCuePadsUI(deckId);
+        }
       } else if (sub.startsWith('kill.')) {
         const band = sub.slice(5);
         const next = !deck.eqKills[band];
@@ -2891,6 +3186,25 @@ class MixDeckApp {
     if (status._lastColor !== txtColor) { status.style.color = txtColor; status._lastColor = txtColor; }
   }
 
+  _updateMiniDeckReadout(deckId, deck) {
+    const dom = this._dom[deckId];
+    if (!dom) return;
+    const playing = deck.isPlaying && !deck.cuePreviewing;
+    this._toggleClass(dom.playBtn, 'playing', playing);
+    this._setText(dom.playBtn, playing ? '❚❚' : '▶');
+    if (!deck.buffer) return;
+    const cur = deck.getCurrentTime();
+    this._setText(dom.time, this._formatMinSec(cur));
+    this._setText(dom.bpm, this.blindMode ? '---.-' : deck.getEffectiveBpm().toFixed(1));
+    if (dom.progressFill && deck.duration > 0) {
+      const pct = `${Math.min(100, Math.max(0, (cur / deck.duration) * 100)).toFixed(1)}%`;
+      if (dom.progressFill._lastPct !== pct) {
+        dom.progressFill.style.width = pct;
+        dom.progressFill._lastPct = pct;
+      }
+    }
+  }
+
   _startLoop() {
     const tick = () => {
       try {
@@ -2912,13 +3226,22 @@ class MixDeckApp {
 
           this._updateDeckReadouts('A', this.engine.deckA, this.engine.deckB);
           this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
+          if (this.features?.isEnabled('fourDecks')) {
+            this._updateMiniDeckReadout('C', this.engine.deckC);
+            this._updateMiniDeckReadout('D', this.engine.deckD);
+          }
           this._updatePhaseMeter();
+          this.mixGuide?.tick(nowMs);
 
           if (this.engine.isRecording) {
             const elapsedSec = (nowMs - this.recStartTime) / 1000;
             this._setText(this._dom.recLabel, this._formatMinSec(elapsedSec));
           }
         }
+
+        // Mic Auto-Talkover ducking (runs even when tab is unfocused)
+        const micLvl = this.engine.tickTalkover(nowMs);
+        this._toggleClass(this._dom.micLed, 'ducking', Boolean(this.engine._talkoverDucked || micLvl > 0.15));
 
         // Harmonic Reference Key (only call library update when active key string actually changes)
         const dA = this.engine.deckA;

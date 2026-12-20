@@ -11,12 +11,15 @@ import { DEMO_TRACKS } from '../audio/DemoSynthesizer.js';
 import { CamelotHelper } from '../audio/CamelotHelper.js';
 
 const AUDIO_FILE_RE = /\.(mp3|wav|ogg|flac|m4a|aac|webm|aiff|aif|aifc)$/i;
+const USER_META_STORAGE_KEY = 'mixdeck_track_meta_v1';
+const QUICK_TAGS = ['Warm-up', 'Banger', 'Chanté', 'Peak', 'Outro'];
 
 export class LibraryUI {
   constructor(containerEl, onLoadTrack, onToast) {
     this.container = containerEl;
     this.onLoadTrack = onLoadTrack; // async (trackItem, deckId) => void
     this.onToast = onToast || (() => {});
+    this.onPreviewTrack = null;
 
     this.tracks = [];
     this.playlists = []; // { id, name, track_ids: [] }
@@ -25,14 +28,77 @@ export class LibraryUI {
     this.harmonicOnly = false;
     this.referenceKey = null; // Camelot key of currently active playing deck
     this.selectedPlaylistId = 'all';
-    this.loadedOnDeck = { A: null, B: null };
+    this.loadedOnDeck = { A: null, B: null, C: null, D: null };
+    this.previewingTrackId = null;
+    this.userMeta = {};
     this._renderLimit = 250;
     this._searchDebounce = null;
     this._trackMap = new Map();
 
+    this._loadUserMeta();
     this._initDemoTracks();
     this._setupUI();
     this.refreshLocalTracks();
+  }
+
+  _loadUserMeta() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(USER_META_STORAGE_KEY) || '{}');
+      this.userMeta = saved && typeof saved === 'object' ? saved : {};
+    } catch (_) {
+      this.userMeta = {};
+    }
+  }
+
+  _saveUserMeta() {
+    try {
+      localStorage.setItem(USER_META_STORAGE_KEY, JSON.stringify(this.userMeta));
+    } catch (_) {}
+  }
+
+  _getMetaKey(track) {
+    if (!track) return '';
+    if (track.id && /^(demo-|rb-|aud-|sc-|server-)/.test(track.id)) return track.id;
+    return `track:${String(track.title || '').trim().toLowerCase()}|${String(track.artist || '').trim().toLowerCase()}`;
+  }
+
+  _getTrackMeta(track) {
+    const k = this._getMetaKey(track);
+    return (k && this.userMeta[k]) ? this.userMeta[k] : { rating: 0, tag: '' };
+  }
+
+  _setTrackRating(track, stars) {
+    const k = this._getMetaKey(track);
+    if (!k) return;
+    const cur = this.userMeta[k] ? { ...this.userMeta[k] } : { rating: 0, tag: '' };
+    cur.rating = cur.rating === stars ? 0 : stars;
+    this.userMeta[k] = cur;
+    this._saveUserMeta();
+    track._searchHay = '';
+    this.renderList();
+  }
+
+  _cycleTrackTag(track) {
+    const k = this._getMetaKey(track);
+    if (!k) return;
+    const cur = this.userMeta[k] ? { ...this.userMeta[k] } : { rating: 0, tag: '' };
+    const idx = QUICK_TAGS.indexOf(cur.tag);
+    cur.tag = idx === -1 ? QUICK_TAGS[0] : (idx + 1 < QUICK_TAGS.length ? QUICK_TAGS[idx + 1] : '');
+    this.userMeta[k] = cur;
+    this._saveUserMeta();
+    track._searchHay = '';
+    this.renderList();
+    if (cur.tag) this.onToast(`"${track.title}" tagué #${cur.tag}`);
+  }
+
+  setPreviewHandler(fn) {
+    this.onPreviewTrack = fn;
+  }
+
+  setPreviewingTrack(trackId) {
+    if (this.previewingTrackId === trackId) return;
+    this.previewingTrackId = trackId || null;
+    this.renderList();
   }
 
   _initDemoTracks() {
@@ -506,11 +572,29 @@ export class LibraryUI {
     if (this.tbody) {
       // Single delegated click & dragstart listeners (zero per-row listener allocation on render!)
       this.tbody.addEventListener('click', (e) => {
-        const btn = e.target.closest('.btn-load-deck');
-        if (!btn) return;
-        const tr = btn.closest('tr');
+        const tr = e.target.closest('tr[data-track-id]');
         const track = tr && tr.dataset.trackId ? this.getTrackById(tr.dataset.trackId) : null;
-        if (track) this.onLoadTrack(track, btn.dataset.deck);
+        if (!track) return;
+
+        const prevBtn = e.target.closest('.btn-preview-track');
+        if (prevBtn) {
+          this.onPreviewTrack?.(track);
+          return;
+        }
+        const starBtn = e.target.closest('.star-btn');
+        if (starBtn) {
+          this._setTrackRating(track, parseInt(starBtn.dataset.star, 10));
+          return;
+        }
+        const tagBtn = e.target.closest('.tag-pill-btn');
+        if (tagBtn) {
+          this._cycleTrackTag(track);
+          return;
+        }
+        const btn = e.target.closest('.btn-load-deck');
+        if (btn) {
+          this.onLoadTrack(track, btn.dataset.deck);
+        }
       });
       this.tbody.addEventListener('dragstart', (e) => {
         const tr = e.target.closest('tr[data-track-id]');
@@ -547,10 +631,12 @@ export class LibraryUI {
         if (!CamelotHelper.isCompatible(this.referenceKey, t.key)) return false;
       }
       if (this.filterText) {
-        if (!t._searchHay || t._searchKeySig !== `${t.title}|${t.bpm}|${t.key}`) {
+        const meta = this._getTrackMeta(t);
+        const sig = `${t.title}|${t.bpm}|${t.key}|${meta.tag}|${meta.rating}`;
+        if (!t._searchHay || t._searchKeySig !== sig) {
           const cam = CamelotHelper.toCamelot(t.key) || '';
-          t._searchHay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''} ${cam}`.toLowerCase();
-          t._searchKeySig = `${t.title}|${t.bpm}|${t.key}`;
+          t._searchHay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''} ${cam} ${meta.tag || ''}`.toLowerCase();
+          t._searchKeySig = sig;
         }
         if (!t._searchHay.includes(this.filterText)) return false;
       }
@@ -590,7 +676,9 @@ export class LibraryUI {
       tr.dataset.trackId = track.id;
       const isA = this.loadedOnDeck.A === track.id;
       const isB = this.loadedOnDeck.B === track.id;
-      if (isA || isB) tr.classList.add('loaded-row');
+      const isC = this.loadedOnDeck.C === track.id;
+      const isD = this.loadedOnDeck.D === track.id;
+      if (isA || isB || isC || isD) tr.classList.add('loaded-row');
 
       let badge = '<span class="src-badge local">LOCAL</span>';
       if (track.source === 'demo') badge = '<span class="src-badge demo">STUDIO</span>';
@@ -611,6 +699,15 @@ export class LibraryUI {
         .join('');
 
       const unplayable = track.source === 'rekordbox_xml' && !track.url && !track.file;
+      const isPrev = this.previewingTrackId === track.id;
+      const meta = this._getTrackMeta(track);
+      const starsHtml = [1, 2, 3, 4, 5]
+        .map((n) => `<button type="button" class="star-btn ${n <= meta.rating ? 'filled' : ''}" data-star="${n}" title="Noter ${n}/5 étoiles">★</button>`)
+        .join('');
+      const tagHtml = `<button type="button" class="tag-pill-btn ${meta.tag ? 'has-tag' : ''}" title="Cliquer pour changer le tag soirée (Warm-up / Banger / Chanté / Peak / Outro)">${meta.tag ? `#${this._escape(meta.tag)}` : '+ Tag'}</button>`;
+      const prevBtnHtml = unplayable
+        ? ''
+        : `<button type="button" class="btn-preview-track ${isPrev ? 'is-previewing' : ''}" title="${isPrev ? 'Arrêter la pré-écoute' : 'Pré-écoute rapide (14s sans couper les platines)'}">${isPrev ? '■' : '▶'}</button>`;
 
       // Camelot wheel key pill + harmonic compatibility highlight
       const cam = CamelotHelper.toCamelot(track.key);
@@ -626,10 +723,11 @@ export class LibraryUI {
 
       tr.innerHTML = `
         <td class="col-title">
-          ${badge}${aiffTag}${previewTag}
+          ${prevBtnHtml}${badge}${aiffTag}${previewTag}
           <span class="track-name">${this._escape(track.title)}</span>
           <span class="track-artist">${this._escape(track.artist)}</span>
           ${cueDots ? `<span class="cue-dots-wrap">${cueDots}</span>` : ''}
+          <span class="track-meta-inline"><span class="track-stars">${starsHtml}</span>${tagHtml}</span>
         </td>
         <td class="col-genre">${this._escape(track.genre || '—')}</td>
         <td class="col-bpm mono">${track.bpm ? Number(track.bpm).toFixed(1) : 'Auto'}</td>
@@ -639,7 +737,9 @@ export class LibraryUI {
           ${unplayable
             ? '<span class="missing-file-tag" title="Fichier introuvable au chemin indiqué dans le XML">Fichier absent</span>'
             : `<button class="btn-load-deck deck-a ${isA ? 'is-loaded' : ''}" data-deck="A" title="Charger sur la Platine A">${isA ? '● A' : 'Platine A'}</button>
-               <button class="btn-load-deck deck-b ${isB ? 'is-loaded' : ''}" data-deck="B" title="Charger sur la Platine B">${isB ? '● B' : 'Platine B'}</button>`
+               <button class="btn-load-deck deck-b ${isB ? 'is-loaded' : ''}" data-deck="B" title="Charger sur la Platine B">${isB ? '● B' : 'Platine B'}</button>
+               <button class="btn-load-deck deck-cd deck-c ${isC ? 'is-loaded' : ''}" data-deck="C" title="Charger sur la Mini-Platine C">${isC ? '● C' : 'C'}</button>
+               <button class="btn-load-deck deck-cd deck-d ${isD ? 'is-loaded' : ''}" data-deck="D" title="Charger sur la Mini-Platine D">${isD ? '● D' : 'D'}</button>`
           }
         </td>
       `;

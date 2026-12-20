@@ -79,16 +79,15 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
 - **🎓 Académie DJ (Apprentissage interactif)** :
   - **4 Tutoriels guidés** (1 par modèle de platine : *Minimaliste*, *Club*, *Performance*, *Pro Studio*) avec **surlignage Spotlight** en direct sur chaque bouton de la console.
   - **8 Exercices pratiques progressifs** (*Beatmatching*, *Bass Swap*, *Boucle + Filtre HPF*, *Sortie Echo + Kill*, *Mashup Stems*, *Slip Mode & Beat Jump*, *Défi Calage à l'oreille en Mode Aveugle*, *Préparation Harmonique Camelot*) avec **validation en temps réel** et sauvegarde de votre progression.
-- **⚙️ 12 Modules Pro Activables / Désactivables en 1 clic (`⚙️ Options`)** :
-  - **Master Tempo / Key Lock (`MT`)** : AudioWorklet temps réel qui préserve la tonalité et les voix quand vous modifiez le BPM.
-  - **Double sortie audio (`setSinkId`)** : routage séparé Master (enceintes) + Pré-écoute Casque (2e carte son USB en stéréo, sur Chrome/Edge).
-  - **Détection automatique de Tonalité Camelot + Tags ID3/FLAC & Pochettes d'album** : affiche la pochette vinyle au centre du Jog Wheel.
-  - **Sampler 8 Pads personnalisable & Loop Roll** : glissez-déposez vos propres jingles/MP3 sur n'importe quel pad + boucles temporaires en *Slip Mode*.
-  - **Smart Fader (`SMART`, style DDJ-FLX4)** : synchro BPM, coupe-basses et filtre automatiques au mouvement du Crossfader.
-  - **Analyseur de Transitions (`🏆 Note de Mix`) & Jauge Ambiance Dancefloor** : détecte double-basses, blancs sonores, saturations et récompense vos *Bass Swaps* harmoniques.
-  - **Auto-Cues & Détection de structure (`INTRO / DROP / BREAK / OUTRO`)** : zones colorées sur la waveform et pose de 4 Hot Cues intelligents en 1 clic (`⚡ Auto-Cue`).
-  - **Planificateur de Set (`📈 Planifier Set`)** : courbe d'énergie progressive et tri automatique par BPM + harmonie Camelot.
-  - **Enregistrement Master `.WAV` sans perte + Tracklist horodatée (`.txt`)**, **Mode Nuit Club / Plein Écran** et **Visualiseur Soirée Vidéoprojecteur (`🎆`)** réactif au beat sur 2e écran.
+- **⚙️ 18 Modules Pro Activables / Désactivables en 1 clic (`⚙️ Options`) + Export/Import Profil `.json`** :
+  - **Sound Color FX sélectionnables** : transformez le bouton `FILTER` de chaque voie en **Filter, Noise, Dub Echo, Sweep ou Crush** (style Pioneer DJM-900NXS2).
+  - **Entrée Micro & Talkover automatique** : parlez en soirée avec atténuation automatique de la musique (−11 dB) dès que votre voix est détectée.
+  - **Mode Pitch Play (`🎹 PITCH`)** : transforme les 8 Hot Cues en clavier mélodique (−3 à +7 demi-tons) depuis votre point de repère.
+  - **Mode 4 Platines (Mini-Platines C & D dépliables)** : superposez boucles de batterie, samples ou acapellas synchronisés en 1 clic avec *Low Kill*, boucle 4 temps et pré-écoute casque.
+  - **Assistant de Transition sur la Waveform (Mix Cue Guide)** : indique en direct le compte à rebours des mesures, le calage et le moment optimal du *Bass Swap*.
+  - **Pré-écoute rapide (Preview 14s) + Étoiles (`1–5 ★`) & Tags perso (`Warm-up`, `Banger`, `Chanté`, `Peak`, `Outro`)** directement dans le Bac à Disques (persistants et filtrables dans la recherche).
+  - **Export / Import de Profil complet (`.json`)** : sauvegardez et restaurez en 1 clic votre modèle de platine, vos 18 options ON/OFF, raccourcis AZERTY, mapping USB-MIDI, Hot Cues, étoiles, tags et progression Académie.
+  - **Master Tempo / Key Lock (`MT`)**, **Double sortie audio (`setSinkId`)**, **Tonalité Camelot + ID3 & Pochettes**, **Sampler 8 Pads personnalisable & Loop Roll**, **Smart Fader (`SMART`)**, **Analyseur de Transitions (`🏆 Note de Mix`) & Jauge Ambiance**, **Auto-Cues & Structure**, **Planificateur de Set (`📈`)**, **Enregistrement `.WAV` + Tracklist**, **Mode Nuit Club / Plein Écran** et **Visualiseur Soirée (`🎆`)**.
 - **Mode Entraînement & Enregistrement** :
   - **Indicateur de Phase A/B** pour apprendre à aligner les kicks.
   - **Mode Aveugle (🎧)** qui masque les BPM, la grille rythmique et désactive `SYNC` pour s'entraîner 100% à l'oreille.

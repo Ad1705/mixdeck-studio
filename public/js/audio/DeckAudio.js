@@ -62,7 +62,7 @@ export class DeckAudio {
     this.loopEnd = 0;
     this.loopBeats = 4;
 
-    // Pro DJ Performance Modes: Quantize, Slip Mode, Key Lock (Master Tempo) & Loop Roll
+    // Pro DJ Performance Modes: Quantize, Slip Mode, Key Lock (Master Tempo), Loop Roll & Pitch Play
     this.quantize = true;
     this.slipMode = false;
     this.slipActive = false;
@@ -72,6 +72,9 @@ export class DeckAudio {
     this.keyLockNode = null;
     this._loopRollActive = false;
     this._loopRollPrevSlip = false;
+    this.pitchPlayMode = false;
+    this.pitchPlaySemitones = 0;
+    this.pitchPlayAnchorCue = 0;
 
     // Tap tempo history
     this._tapTimes = [];
@@ -80,7 +83,8 @@ export class DeckAudio {
     this.trim = 1.0;
     this.eqValues = { low: 0, mid: 0, high: 0 };
     this.eqKills = { low: false, mid: false, high: false };
-    this.filterValue = 0; // -1 (LPF) .. 0 (OFF) .. +1 (HPF)
+    this.colorFxMode = 'filter'; // filter | noise | echo | sweep | crush
+    this.filterValue = 0; // -1 .. 0 (OFF) .. +1
     this.channelFader = 0.85;
     this.crossfaderGainVal = 1.0;
     this.pflActive = false;
@@ -240,11 +244,64 @@ export class DeckAudio {
     this.eqHigh.frequency.value = 3400;
     this.eqHigh.gain.value = 0;
 
-    // Color FX Filter (bipolar LPF / HPF)
+    // Color FX Filter (bipolar LPF / HPF / Sweep) + Parallel DJM Color FX branches (Noise, Dub Echo, Crush)
     this.colorFilter = c.createBiquadFilter();
     this.colorFilter.type = 'lowpass';
     this.colorFilter.frequency.value = 22000;
     this.colorFilter.Q.value = 0.7;
+
+    this.colorOut = c.createGain();
+    this.colorOut.gain.value = 1.0;
+    this.colorFilter.connect(this.colorOut);
+
+    // DJM Color FX — Dub Echo branch
+    this.cfxEchoIn = c.createGain();
+    this.cfxEchoIn.gain.value = 0;
+    this.cfxEchoDelay = c.createDelay(1.5);
+    this.cfxEchoDelay.delayTime.value = 0.25;
+    this.cfxEchoFb = c.createGain();
+    this.cfxEchoFb.gain.value = 0.42;
+    this.cfxEchoFilt = c.createBiquadFilter();
+    this.cfxEchoFilt.type = 'bandpass';
+    this.cfxEchoFilt.frequency.value = 1800;
+    this.cfxEchoFilt.Q.value = 0.8;
+    this.cfxEchoOut = c.createGain();
+    this.cfxEchoOut.gain.value = 0;
+    this.eqHigh.connect(this.cfxEchoIn);
+    this.cfxEchoIn.connect(this.cfxEchoDelay);
+    this.cfxEchoDelay.connect(this.cfxEchoFilt);
+    this.cfxEchoFilt.connect(this.cfxEchoFb);
+    this.cfxEchoFb.connect(this.cfxEchoDelay);
+    this.cfxEchoFilt.connect(this.cfxEchoOut);
+    this.cfxEchoOut.connect(this.colorOut);
+
+    // DJM Color FX — Bitcrush branch
+    this.cfxCrushIn = c.createGain();
+    this.cfxCrushIn.gain.value = 0;
+    this.cfxCrushShaper = c.createWaveShaper();
+    const cCurve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) {
+      const x = (i * 2) / 1024 - 1;
+      cCurve[i] = Math.round(x * 8) / 8;
+    }
+    this.cfxCrushShaper.curve = cCurve;
+    this.cfxCrushOut = c.createGain();
+    this.cfxCrushOut.gain.value = 0;
+    this.eqHigh.connect(this.cfxCrushIn);
+    this.cfxCrushIn.connect(this.cfxCrushShaper);
+    this.cfxCrushShaper.connect(this.cfxCrushOut);
+    this.cfxCrushOut.connect(this.colorOut);
+
+    // DJM Color FX — White Noise generator branch (lazy-started only when Noise mode is turned!)
+    this.cfxNoiseFilt = c.createBiquadFilter();
+    this.cfxNoiseFilt.type = 'bandpass';
+    this.cfxNoiseFilt.frequency.value = 1200;
+    this.cfxNoiseFilt.Q.value = 1.6;
+    this.cfxNoiseGain = c.createGain();
+    this.cfxNoiseGain.gain.value = 0;
+    this.cfxNoiseFilt.connect(this.cfxNoiseGain);
+    this.cfxNoiseGain.connect(this.colorOut);
+    this._cfxNoiseSrc = null;
 
     // Channel VU Analyser (post-EQ, pre-fader like Pioneer DJM)
     this.analyser = c.createAnalyser();
@@ -277,13 +334,13 @@ export class DeckAudio {
     this.eqMid.connect(this.eqHigh);
     this.eqHigh.connect(this.colorFilter);
 
-    // Taps after Color Filter
-    this.colorFilter.connect(this.analyser);
-    this.colorFilter.connect(this.pflGain);
+    // Taps after Color FX stage
+    this.colorOut.connect(this.analyser);
+    this.colorOut.connect(this.pflGain);
     this.pflGain.connect(cueBus);
 
     // Main path
-    this.colorFilter.connect(this.faderGain);
+    this.colorOut.connect(this.faderGain);
     this.faderGain.connect(this.xfaderGain);
     this.xfaderGain.connect(masterBus);
 
@@ -312,13 +369,36 @@ export class DeckAudio {
 
   _updateKeyLockParams() {
     if (!this.keyLockNode) return;
-    const active = this.keyLock && !this.scratching;
+    const active = this.keyLock && !this.scratching && !(this.pitchPlayMode && this.pitchPlaySemitones !== 0);
     const factor = active ? Math.max(0.5, Math.min(2.0, 1 / Math.max(0.5, this.pitchRatio))) : 1.0;
     const now = this.ctx.currentTime;
     try {
       this.keyLockNode.parameters.get('enabled').setValueAtTime(active ? 1 : 0, now);
       this.keyLockNode.parameters.get('pitchFactor').setValueAtTime(factor, now);
     } catch (_) {}
+  }
+
+  setPitchPlayMode(enabled) {
+    this.pitchPlayMode = Boolean(enabled);
+    if (!this.pitchPlayMode && this.pitchPlaySemitones !== 0) {
+      this._commitAnchor();
+      this.pitchPlaySemitones = 0;
+      this._applyLiveRate();
+    }
+  }
+
+  /**
+   * Mode Pitch Play : déclenche le Hot Cue ancre à une hauteur musicale (+ ou − demi-tons).
+   */
+  triggerPitchPlay(semitones) {
+    if (!this.buffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const anchorHc = this.hotCues[this.pitchPlayAnchorCue] || this.hotCues.find(Boolean);
+    const targetTime = anchorHc ? anchorHc.time : this.cuePoint;
+    this.cuePreviewing = false;
+    this.pitchPlaySemitones = semitones;
+    this._updateKeyLockParams();
+    this._startSourceAt(targetTime, this._activeSignedRate());
   }
 
   applyAutoCues() {
@@ -495,7 +575,11 @@ export class DeckAudio {
   }
 
   get pitchRatio() {
-    return Math.max(0.25, 1 + this.pitchPercent / 100 + this.nudgeOffset);
+    const base = Math.max(0.25, 1 + this.pitchPercent / 100 + this.nudgeOffset);
+    if (this.pitchPlayMode && this.pitchPlaySemitones !== 0) {
+      return Math.max(0.25, Math.min(3.5, base * Math.pow(2, this.pitchPlaySemitones / 12)));
+    }
+    return base;
   }
 
   getEffectiveBpm() {
@@ -914,6 +998,7 @@ export class DeckAudio {
       };
     } else {
       // Jump to Hot Cue (and activate loop if it is a Hot Loop from Rekordbox!)
+      this.pitchPlayAnchorCue = index;
       this.cuePreviewing = false;
       if (hc.end && hc.end > hc.time + 0.05 && hc.end <= this.duration) {
         this.loopStart = hc.time;
@@ -1367,35 +1452,108 @@ export class DeckAudio {
     this._safeTarget(node.gain, db, 0.015);
   }
 
+  _ensureColorNoiseSource() {
+    if (this._cfxNoiseSrc) return;
+    const len = this.ctx.sampleRate * 2;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(this.cfxNoiseFilt);
+    src.start();
+    this._cfxNoiseSrc = src;
+  }
+
+  setColorFxMode(mode) {
+    const valid = ['filter', 'noise', 'echo', 'sweep', 'crush'];
+    this.colorFxMode = valid.includes(mode) ? mode : 'filter';
+    this.setFilter(this.filterValue);
+  }
+
   /**
-   * Filtre Color FX bipolaire :
-   * -1..0 = Low-Pass Filter (20kHz -> 130Hz)
-   *  0    = Bypass (neutre)
-   *  0..+1 = High-Pass Filter (20Hz -> 7200Hz)
+   * Color FX bipolaire multi-modes (style Pioneer DJM-900NXS2) :
+   * - filter : LPF à gauche / HPF à droite
+   * - noise  : White Noise balayé en fréquence (build-up club)
+   * - echo   : Dub Echo synchro BPM par voie
+   * - sweep  : Band-pass résonant / Sweep vocal
+   * - crush  : Bitcrusher Lo-Fi + filtre
    */
   setFilter(valMinus1To1) {
     if (!Number.isFinite(valMinus1To1)) return;
     const v = Math.max(-1, Math.min(1, valMinus1To1));
     this.filterValue = v;
+    const amt = Math.abs(v);
+    const mode = this.colorFxMode;
 
-    if (Math.abs(v) < 0.03) {
+    // Reset auxiliary Color FX branches cleanly when centered or inactive
+    if (amt < 0.03) {
       this.colorFilter.type = 'lowpass';
       this._safeTarget(this.colorFilter.frequency, 22000, 0.02);
       this._safeTarget(this.colorFilter.Q, 0.7, 0.02);
-    } else if (v < 0) {
-      const amount = -v; // 0..1
-      // Exponential frequency sweep 18000 Hz -> 140 Hz
-      const freq = 18000 * Math.pow(140 / 18000, amount);
+      this._safeTarget(this.cfxNoiseGain.gain, 0, 0.02);
+      this._safeTarget(this.cfxEchoIn.gain, 0, 0.02);
+      this._safeTarget(this.cfxEchoOut.gain, 0, 0.04);
+      this._safeTarget(this.cfxCrushIn.gain, 0, 0.02);
+      this._safeTarget(this.cfxCrushOut.gain, 0, 0.02);
+      return;
+    }
+
+    // Silence unused auxiliary branches
+    if (mode !== 'noise') this._safeTarget(this.cfxNoiseGain.gain, 0, 0.02);
+    if (mode !== 'echo') {
+      this._safeTarget(this.cfxEchoIn.gain, 0, 0.02);
+      this._safeTarget(this.cfxEchoOut.gain, 0, 0.03);
+    }
+    if (mode !== 'crush') {
+      this._safeTarget(this.cfxCrushIn.gain, 0, 0.02);
+      this._safeTarget(this.cfxCrushOut.gain, 0, 0.02);
+    }
+
+    if (mode === 'noise') {
+      this._ensureColorNoiseSource();
       this.colorFilter.type = 'lowpass';
+      this._safeTarget(this.colorFilter.frequency, 22000, 0.02);
+      this._safeTarget(this.colorFilter.Q, 0.7, 0.02);
+      const freq = v < 0 ? 1800 * Math.pow(160 / 1800, amt) : 450 * Math.pow(7500 / 450, amt);
+      this._safeTarget(this.cfxNoiseFilt.frequency, freq, 0.025);
+      this._safeTarget(this.cfxNoiseFilt.Q, 1.4 + amt * 4.5, 0.025);
+      this._safeTarget(this.cfxNoiseGain.gain, amt * 0.32, 0.02);
+    } else if (mode === 'echo') {
+      const beatSec = 60 / Math.max(70, Math.min(200, this.getEffectiveBpm() || 124));
+      const dTime = v < 0 ? beatSec * 0.25 : beatSec * 0.5;
+      this.colorFilter.type = v < 0 ? 'lowpass' : 'highpass';
+      this._safeTarget(this.colorFilter.frequency, v < 0 ? 22000 - amt * 12000 : 20 + amt * 900, 0.025);
+      this._safeTarget(this.colorFilter.Q, 0.9, 0.02);
+      this._safeTarget(this.cfxEchoDelay.delayTime, Math.min(1.4, Math.max(0.06, dTime)), 0.03);
+      this._safeTarget(this.cfxEchoFb.gain, 0.25 + amt * 0.45, 0.025);
+      this._safeTarget(this.cfxEchoIn.gain, 1.0, 0.02);
+      this._safeTarget(this.cfxEchoOut.gain, amt * 0.78, 0.025);
+    } else if (mode === 'sweep') {
+      this.colorFilter.type = 'bandpass';
+      const freq = v < 0 ? 1800 * Math.pow(180 / 1800, amt) : 650 * Math.pow(5200 / 650, amt);
       this._safeTarget(this.colorFilter.frequency, freq, 0.02);
-      this._safeTarget(this.colorFilter.Q, 0.8 + amount * 3.8, 0.02);
+      this._safeTarget(this.colorFilter.Q, 1.2 + amt * 5.2, 0.02);
+    } else if (mode === 'crush') {
+      this.colorFilter.type = v < 0 ? 'lowpass' : 'highpass';
+      this._safeTarget(this.colorFilter.frequency, v < 0 ? 14000 * Math.pow(450 / 14000, amt) : 40 * Math.pow(3200 / 40, amt), 0.02);
+      this._safeTarget(this.colorFilter.Q, 1.2 + amt * 2.5, 0.02);
+      this._safeTarget(this.cfxCrushIn.gain, 1.0, 0.02);
+      this._safeTarget(this.cfxCrushOut.gain, amt * 0.75, 0.02);
     } else {
-      const amount = v; // 0..1
-      // Exponential frequency sweep 28 Hz -> 6800 Hz
-      const freq = 28 * Math.pow(6800 / 28, amount);
-      this.colorFilter.type = 'highpass';
-      this._safeTarget(this.colorFilter.frequency, freq, 0.02);
-      this._safeTarget(this.colorFilter.Q, 0.8 + amount * 3.8, 0.02);
+      // Classic DJM Filter (LPF left / HPF right)
+      if (v < 0) {
+        const freq = 18000 * Math.pow(140 / 18000, amt);
+        this.colorFilter.type = 'lowpass';
+        this._safeTarget(this.colorFilter.frequency, freq, 0.02);
+        this._safeTarget(this.colorFilter.Q, 0.8 + amt * 3.8, 0.02);
+      } else {
+        const freq = 28 * Math.pow(6800 / 28, amt);
+        this.colorFilter.type = 'highpass';
+        this._safeTarget(this.colorFilter.frequency, freq, 0.02);
+        this._safeTarget(this.colorFilter.Q, 0.8 + amt * 3.8, 0.02);
+      }
     }
   }
 

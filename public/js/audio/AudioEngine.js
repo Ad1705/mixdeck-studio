@@ -104,9 +104,46 @@ export class AudioEngine {
     };
     this._buildFxRack();
 
-    // Create Decks A and B
+    // Create Decks A, B and optional 4-deck C & D (zero CPU overhead when empty/paused)
     this.deckA = new DeckAudio('A', this.ctx, this.masterMixBus, this.cueBus, this.fxInputBus);
     this.deckB = new DeckAudio('B', this.ctx, this.masterMixBus, this.cueBus, this.fxInputBus);
+    this.deckC = new DeckAudio('C', this.ctx, this.masterMixBus, this.cueBus, this.fxInputBus);
+    this.deckD = new DeckAudio('D', this.ctx, this.masterMixBus, this.cueBus, this.fxInputBus);
+    this.deckC.setCrossfaderGain(1.0);
+    this.deckD.setCrossfaderGain(1.0);
+    this.deckC.setChannelFader(0.8);
+    this.deckD.setChannelFader(0.8);
+
+    // Microphone Input + Auto-Talkover state
+    this.micActive = false;
+    this.talkoverEnabled = true;
+    this.micStream = null;
+    this.micSource = null;
+    this.micGain = this.ctx.createGain();
+    this.micGain.gain.value = 0.85;
+    this.micHp = this.ctx.createBiquadFilter();
+    this.micHp.type = 'highpass';
+    this.micHp.frequency.value = 110;
+    this.micAnalyser = this.ctx.createAnalyser();
+    this.micAnalyser.fftSize = 256;
+    this._micBuf = new Float32Array(256);
+    this._lastMicSpeechMs = 0;
+    this._talkoverDucked = false;
+    this.micHp.connect(this.micAnalyser);
+    this.micAnalyser.connect(this.micGain);
+    this.micGain.connect(this.limiter);
+
+    // Instant Library Track Preview Player (routed cleanly without touching Deck A/B/C/D)
+    this._previewSrc = null;
+    this._previewTimer = null;
+    this._previewTrackId = null;
+    this._previewGain = this.ctx.createGain();
+    this._previewGain.gain.value = 0.7;
+    this._previewGain.connect(this.cueBus);
+    this._previewMasterTap = this.ctx.createGain();
+    this._previewMasterTap.gain.value = 0.45;
+    this._previewGain.connect(this._previewMasterTap);
+    this._previewMasterTap.connect(this.masterVolumeGain);
 
     // Create Sampler (routed to masterMixBus)
     this.sampler = new Sampler(this.ctx, this.masterMixBus);
@@ -276,7 +313,10 @@ export class AudioEngine {
 
   _updateMonitoringGains() {
     const now = this.ctx.currentTime;
-    const anyPfl = (this.deckA && this.deckA.pflActive) || (this.deckB && this.deckB.pflActive);
+    const anyPfl = (this.deckA && this.deckA.pflActive)
+      || (this.deckB && this.deckB.pflActive)
+      || (this.deckC && this.deckC.pflActive)
+      || (this.deckD && this.deckD.pflActive);
 
     if (this.dualCueActive) {
       // Dedicated hardware headphone card active -> Master stays 100% clean stereo on speakers!
@@ -328,9 +368,115 @@ export class AudioEngine {
   }
 
   setDeckPfl(deckId, active) {
-    const deck = deckId === 'A' ? this.deckA : this.deckB;
+    const map = { A: this.deckA, B: this.deckB, C: this.deckC, D: this.deckD };
+    const deck = map[deckId];
+    if (!deck) return;
     deck.setPfl(active);
     this._updateMonitoringGains();
+  }
+
+  // ==================== MICROPHONE + AUTO-TALKOVER ====================
+
+  async enableMic() {
+    if (this.micActive) return true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Entrée micro non supportée par ce navigateur');
+    }
+    await this.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    this.micStream = stream;
+    this.micSource = this.ctx.createMediaStreamSource(stream);
+    this.micSource.connect(this.micHp);
+    this.micActive = true;
+    return true;
+  }
+
+  disableMic() {
+    if (this.micSource) {
+      try { this.micSource.disconnect(); } catch (_) {}
+      this.micSource = null;
+    }
+    if (this.micStream) {
+      this.micStream.getTracks().forEach((t) => t.stop());
+      this.micStream = null;
+    }
+    this.micActive = false;
+    if (this._talkoverDucked) {
+      this._talkoverDucked = false;
+      this._safeTarget(this.masterMixBus.gain, 1.0, 0.12);
+    }
+  }
+
+  setMicGain(v) {
+    this._safeTarget(this.micGain.gain, Math.max(0, Math.min(1.8, v * 1.4)), 0.02);
+  }
+
+  setTalkover(enabled) {
+    this.talkoverEnabled = Boolean(enabled);
+    if (!this.talkoverEnabled && this._talkoverDucked) {
+      this._talkoverDucked = false;
+      this._safeTarget(this.masterMixBus.gain, 1.0, 0.12);
+    }
+  }
+
+  tickTalkover(nowMs) {
+    if (!this.micActive) return 0;
+    this.micAnalyser.getFloatTimeDomainData(this._micBuf);
+    let peak = 0;
+    for (let i = 0; i < this._micBuf.length; i += 2) {
+      const a = Math.abs(this._micBuf[i]);
+      if (a > peak) peak = a;
+    }
+    if (this.talkoverEnabled) {
+      if (peak > 0.038) {
+        this._lastMicSpeechMs = nowMs;
+        if (!this._talkoverDucked) {
+          this._talkoverDucked = true;
+          this._safeTarget(this.masterMixBus.gain, 0.28, 0.04); // −11 dB smooth ducking
+        }
+      } else if (this._talkoverDucked && nowMs - this._lastMicSpeechMs > 650) {
+        this._talkoverDucked = false;
+        this._safeTarget(this.masterMixBus.gain, 1.0, 0.18);
+      }
+    }
+    return Math.min(1, peak * 3.5);
+  }
+
+  // ==================== INSTANT LIBRARY PREVIEW PLAYER ====================
+
+  playPreview(trackId, audioBuffer, onEnded = null) {
+    this.stopPreview();
+    if (!audioBuffer) return;
+    this.resume();
+    // Mute preview on main speakers if dedicated dual headphone card is active!
+    this._safeTarget(this._previewMasterTap.gain, this.dualCueActive ? 0.0 : 0.45, 0.01);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = audioBuffer;
+    src.connect(this._previewGain);
+    const startOffset = audioBuffer.duration > 30 ? Math.min(audioBuffer.duration - 12, audioBuffer.duration * 0.25) : 0;
+    const playLen = Math.min(14, Math.max(2, audioBuffer.duration - startOffset));
+    src.start(0, startOffset, playLen);
+    this._previewSrc = src;
+    this._previewTrackId = trackId;
+    src.onended = () => {
+      if (this._previewSrc === src) {
+        this._previewSrc = null;
+        this._previewTrackId = null;
+        if (onEnded) onEnded();
+      }
+    };
+  }
+
+  stopPreview() {
+    if (this._previewSrc) {
+      const old = this._previewSrc;
+      this._previewSrc = null;
+      this._previewTrackId = null;
+      try { old.onended = null; old.stop(); old.disconnect(); } catch (_) {}
+    }
   }
 
   // ==================== CROSSFADER & MASTER ====================
@@ -561,7 +707,7 @@ export class AudioEngine {
 
   getMasterMeterLevels() {
     const out = this._masterMeterOut;
-    if (!this.deckA.isPlaying && !this.deckB.isPlaying && !this.fxState.enabled) {
+    if (!this.deckA.isPlaying && !this.deckB.isPlaying && !this.deckC.isPlaying && !this.deckD.isPlaying && !this.fxState.enabled && !this.micActive) {
       out.left = 0;
       out.right = 0;
       return out;

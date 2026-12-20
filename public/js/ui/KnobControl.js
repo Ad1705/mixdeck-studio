@@ -53,9 +53,16 @@ export class KnobControl {
     this._body = this.el.querySelector('.dj-knob-body');
     this._cap = this.el.querySelector('.dj-knob-cap');
     this._arc = this.el.querySelector('.knob-arc');
+    this._labelEl = this.el.querySelector('.dj-knob-label');
     this._cx = cx;
     this._cy = cy;
     this._r = r;
+  }
+
+  setLabel(text) {
+    this.label = text || '';
+    if (this._labelEl) this._labelEl.textContent = this.label;
+    if (this._body) this._body.title = `${this.label} (Double-clic pour réinitialiser)`;
   }
 
   _polarToCartesian(cx, cy, r, angleDeg) {

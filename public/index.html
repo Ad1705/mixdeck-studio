@@ -87,6 +87,11 @@
         <button id="btn-zoom-out" class="mini-icon-btn" title="Dézoomer la forme d'onde">−</button>
         <button id="btn-zoom-in" class="mini-icon-btn" title="Zoomer la forme d'onde">+</button>
       </div>
+      <div id="mix-guide-bar" class="mix-guide-bar guide-idle" title="Assistant de Transition en direct (activable dans Options)">
+        <span id="mix-guide-icon" class="mix-guide-icon">🎧</span>
+        <span id="mix-guide-text" class="mix-guide-text">Lancez la Platine A (Q) pour démarrer l'assistant de transition.</span>
+        <span id="mix-guide-pill" class="mix-guide-pill mono">PRÊT</span>
+      </div>
     </section>
 
     <!-- ==================== MAIN DJ CONSOLE (DECK A | MIXER | DECK B) ==================== -->
@@ -237,6 +242,7 @@
           <div class="hotcues-header">
             <span class="section-tag">HOT CUES</span>
             <div class="hotcues-header-right">
+              <button class="micro-btn pitchplay-btn" id="a-pitchplay-btn" title="Mode Pitch Play : joue le Hot Cue d'ancrage à 8 hauteurs musicales (−3 à +7 demi-tons)">🎹 PITCH</button>
               <button class="micro-btn autocue-btn" id="a-autocue-btn" title="Poser automatiquement 4 Hot Cues intelligents (INTRO / DROP / BREAK / OUTRO)">⚡ Auto-Cue</button>
               <span class="hotcues-hint">Clic : sauter · Clic droit : effacer</span>
             </div>
@@ -291,6 +297,18 @@
             </div>
             <div id="knob-fx-level"></div>
             <button id="btn-fx-on" class="fx-on-btn" title="Activer / Couper l'effet (Touche Espace)">ON</button>
+          </div>
+        </div>
+
+        <!-- Sound Color FX Selector (Pioneer DJM-900NXS2) -->
+        <div class="colorfx-bar" id="colorfx-bar" title="Sound Color FX : choisit l'effet contrôlé par le potentiomètre FILTER de chaque voie">
+          <span class="section-tag">COLOR FX</span>
+          <div class="colorfx-btns">
+            <button class="cfx-btn active" data-cfx="filter">FILTER</button>
+            <button class="cfx-btn" data-cfx="noise">NOISE</button>
+            <button class="cfx-btn" data-cfx="echo">ECHO</button>
+            <button class="cfx-btn" data-cfx="sweep">SWEEP</button>
+            <button class="cfx-btn" data-cfx="crush">CRUSH</button>
           </div>
         </div>
 
@@ -398,6 +416,14 @@
             <button class="sample-pad" data-sample="impact" title="Clic : jouer · Clic droit ou glisser un fichier audio pour personnaliser">BOOM</button>
           </div>
           <input type="file" id="sampler-file-input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aiff,.aif" hidden />
+        </div>
+
+        <!-- Microphone & Auto-Talkover Bar (toggleable in Options) -->
+        <div class="mic-bar" id="mic-bar" title="Entrée Microphone en direct avec Talkover automatique (−11 dB sur la musique quand vous parlez)">
+          <button class="micro-btn mic-toggle-btn" id="btn-mic-toggle">🎙️ MIC</button>
+          <button class="micro-btn active mic-talk-btn" id="btn-mic-talkover" title="Talkover automatique : baisse la musique quand vous parlez">TALK</button>
+          <span class="mic-led" id="mic-led" title="Détection voix / Talkover"></span>
+          <input type="range" id="mic-level" class="mic-level-slider" min="0" max="1" step="0.02" value="0.85" title="Volume Microphone" />
         </div>
 
         <!-- Crossfader Section -->
@@ -566,6 +592,7 @@
           <div class="hotcues-header">
             <span class="section-tag">HOT CUES</span>
             <div class="hotcues-header-right">
+              <button class="micro-btn pitchplay-btn" id="b-pitchplay-btn" title="Mode Pitch Play : joue le Hot Cue d'ancrage à 8 hauteurs musicales (−3 à +7 demi-tons)">🎹 PITCH</button>
               <button class="micro-btn autocue-btn" id="b-autocue-btn" title="Poser automatiquement 4 Hot Cues intelligents (INTRO / DROP / BREAK / OUTRO)">⚡ Auto-Cue</button>
               <span class="hotcues-hint">Clic : sauter · Clic droit : effacer</span>
             </div>
@@ -583,6 +610,52 @@
         </div>
       </section>
     </main>
+
+    <!-- ==================== COLLAPSIBLE 4-DECK MINI-CONSOLES (C & D) ==================== -->
+    <section class="decks-cd-strip" id="decks-cd-strip">
+      <div class="mini-deck mini-deck-c" id="deck-c" data-deck="C">
+        <div class="mini-deck-top">
+          <span class="deck-badge badge-c">C</span>
+          <div class="mini-deck-info">
+            <div class="mini-deck-title" id="c-title">Mini-Platine C — Vide (cliquez C dans le bac ou glissez un son)</div>
+            <div class="mini-deck-meta mono"><span id="c-bpm">---.-</span> BPM · <span id="c-time">00:00</span></div>
+          </div>
+          <div class="mini-deck-controls">
+            <button class="micro-btn mini-play-btn" id="c-play" title="Play / Pause Platine C">▶</button>
+            <button class="micro-btn" id="c-cue" title="Retour au point Cue Platine C">CUE</button>
+            <button class="micro-btn" id="c-sync" title="Synchroniser C sur la platine active (A ou B)">SYNC</button>
+            <button class="micro-btn" id="c-loop4" title="Boucle automatique 4 temps (idéal pour boucles / acapellas)">4B</button>
+            <button class="micro-btn" id="c-lowkill" title="Couper les basses (Low Kill) pour superposer une voix ou boucle">LOW K</button>
+            <button class="micro-btn" id="c-pfl" title="Pré-écoute Casque Platine C">🎧</button>
+            <input type="range" id="c-fader" class="mini-vol-slider" min="0" max="1" step="0.01" value="0.75" title="Volume Platine C" />
+          </div>
+        </div>
+        <div class="mini-progress-track" id="c-progress-track" title="Cliquer pour déplacer la tête de lecture">
+          <div class="mini-progress-fill" id="c-progress-fill"></div>
+        </div>
+      </div>
+      <div class="mini-deck mini-deck-d" id="deck-d" data-deck="D">
+        <div class="mini-deck-top">
+          <span class="deck-badge badge-d">D</span>
+          <div class="mini-deck-info">
+            <div class="mini-deck-title" id="d-title">Mini-Platine D — Vide (cliquez D dans le bac ou glissez un son)</div>
+            <div class="mini-deck-meta mono"><span id="d-bpm">---.-</span> BPM · <span id="d-time">00:00</span></div>
+          </div>
+          <div class="mini-deck-controls">
+            <button class="micro-btn mini-play-btn" id="d-play" title="Play / Pause Platine D">▶</button>
+            <button class="micro-btn" id="d-cue" title="Retour au point Cue Platine D">CUE</button>
+            <button class="micro-btn" id="d-sync" title="Synchroniser D sur la platine active (A ou B)">SYNC</button>
+            <button class="micro-btn" id="d-loop4" title="Boucle automatique 4 temps">4B</button>
+            <button class="micro-btn" id="d-lowkill" title="Couper les basses (Low Kill)">LOW K</button>
+            <button class="micro-btn" id="d-pfl" title="Pré-écoute Casque Platine D">🎧</button>
+            <input type="range" id="d-fader" class="mini-vol-slider" min="0" max="1" step="0.01" value="0.75" title="Volume Platine D" />
+          </div>
+        </div>
+        <div class="mini-progress-track" id="d-progress-track" title="Cliquer pour déplacer la tête de lecture">
+          <div class="mini-progress-fill" id="d-progress-fill"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- ==================== LIBRARY / CRATE SECTION ==================== -->
     <section class="library-section" id="library-section">
@@ -651,6 +724,9 @@
               <button id="btn-toggle-night-quick" class="micro-btn">🌙 Mode Nuit Club</button>
               <button id="btn-toggle-fullscreen" class="micro-btn">⛶ Plein Écran</button>
               <button id="btn-open-viz-from-opts" class="micro-btn">🎆 Lancer Visualiseur Soirée</button>
+              <button id="btn-profile-export" class="micro-btn" title="Sauvegarder tout votre profil MixDeck (.json : raccourcis, MIDI, options, Hot Cues, étoiles & tags)">💾 Exporter Profil</button>
+              <button id="btn-profile-import" class="micro-btn" title="Restaurer un fichier de profil MixDeck (.json) sur n'importe quel PC">📂 Importer Profil</button>
+              <input type="file" id="profile-import-input" accept=".json,application/json" hidden />
             </div>
             <div class="usb-xml-actions">
               <button id="btn-features-all-on" class="import-btn">✓ Tout activer</button>

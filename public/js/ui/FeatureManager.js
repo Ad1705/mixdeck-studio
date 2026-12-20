@@ -43,8 +43,50 @@ export const FEATURE_CATALOG = [
     desc: 'Affiche le bouton SMART sur le Crossfader : synchronise automatiquement les BPM, coupe les basses et ajoute un filtre au fondu.',
     defaultOn: false,
   },
+  {
+    id: 'colorFxModes',
+    cat: 'Audio & Fonctions DJ Club',
+    title: 'Color FX sélectionnables (Filter / Noise / Echo / Sweep / Crush)',
+    desc: 'Ajoute le sélecteur Color FX DJM sur la table de mixage pour transformer le potentiomètre FILTER en Noise, Dub Echo, Sweep ou Crush.',
+    defaultOn: true,
+  },
+  {
+    id: 'micTalkover',
+    cat: 'Audio & Fonctions DJ Club',
+    title: 'Entrée Micro & Talkover automatique',
+    desc: 'Affiche la section 🎙️ MIC dans le mixer avec Talkover (baisse automatiquement la musique de −11 dB quand vous parlez).',
+    defaultOn: false,
+  },
+  {
+    id: 'pitchPlay',
+    cat: 'Audio & Fonctions DJ Club',
+    title: 'Mode Pitch Play (Pads mélodiques)',
+    desc: 'Ajoute le bouton 🎹 PITCH sur les Hot Cues pour jouer un repère à 8 hauteurs musicales différentes comme un clavier.',
+    defaultOn: true,
+  },
+  {
+    id: 'fourDecks',
+    cat: 'Audio & Fonctions DJ Club',
+    title: 'Mode 4 Platines (Mini-Platines C & D dépliables)',
+    desc: 'Déplie deux platines supplémentaires C & D sous la console pour superposer des boucles de batterie ou des Acapellas.',
+    defaultOn: false,
+  },
 
   // Coaching & Préparation
+  {
+    id: 'mixCueGuide',
+    cat: 'Coaching & Préparation de Soirée',
+    title: 'Assistant de Transition sur la Waveform (Mix Cue Guide)',
+    desc: 'Affiche en direct le compte à rebours des mesures et le moment idéal pour lancer la piste B et faire le Bass Swap.',
+    defaultOn: true,
+  },
+  {
+    id: 'libraryPreviewAndTags',
+    cat: 'Coaching & Préparation de Soirée',
+    title: 'Pré-écoute rapide (Preview) + Étoiles ★ & Tags perso',
+    desc: 'Permet d\'écouter un morceau dans la liste avant de le charger et de classer vos sons par étoiles (1–5 ★) et tags soirée.',
+    defaultOn: true,
+  },
   {
     id: 'mixCoach',
     cat: 'Coaching & Préparation de Soirée',
@@ -187,6 +229,30 @@ export class FeatureManager {
       this.app.engine.setCueOutputDevice('').catch(() => {});
     }
 
+    // If Mic Talkover disabled, turn off active microphone cleanly
+    if (!this.isEnabled('micTalkover') && this.app.engine.micActive) {
+      this.app.engine.disableMic();
+      document.getElementById('btn-mic-toggle')?.classList.remove('active');
+    }
+
+    // If Color FX modes disabled, revert both decks back to classic Filter
+    if (!this.isEnabled('colorFxModes')) {
+      this.app.setColorFxMode?.('filter', true);
+    }
+
+    // If Pitch Play disabled, turn off active pitch play mode on both decks
+    if (!this.isEnabled('pitchPlay')) {
+      this.app.setPitchPlayMode?.('A', false);
+      this.app.setPitchPlayMode?.('B', false);
+    }
+
+    // If 4-Deck mode disabled, pause C & D cleanly
+    if (!this.isEnabled('fourDecks')) {
+      this.app.engine.deckC?.pause();
+      this.app.engine.deckD?.pause();
+    }
+    this.app.library?.renderList();
+
     // Toggle Dual Audio panel visibility inside options modal
     const dualPanel = document.getElementById('dual-audio-panel');
     if (dualPanel) {
@@ -211,6 +277,21 @@ export class FeatureManager {
     const refreshAudioBtn = document.getElementById('btn-refresh-audio-outs');
     const masterOutSel = document.getElementById('audio-out-master');
     const cueOutSel = document.getElementById('audio-out-cue');
+    const exportProfBtn = document.getElementById('btn-profile-export');
+    const importProfBtn = document.getElementById('btn-profile-import');
+    const importProfInput = document.getElementById('profile-import-input');
+
+    if (exportProfBtn) {
+      exportProfBtn.addEventListener('click', () => this.exportProfileJson());
+    }
+    if (importProfBtn && importProfInput) {
+      importProfBtn.addEventListener('click', () => importProfInput.click());
+      importProfInput.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (f) await this.importProfileJson(f);
+        importProfInput.value = '';
+      });
+    }
 
     this._listEl = document.getElementById('features-toggle-list');
     this._audioStatusEl = document.getElementById('dual-audio-status');
@@ -235,7 +316,7 @@ export class FeatureManager {
         this._save();
         this.applyAll(true);
         this.renderToggles();
-        this.app.showToast('Tous les 12 modules ont été activés !');
+        this.app.showToast(`Tous les ${FEATURE_CATALOG.length} modules ont été activés !`);
       });
     }
 
@@ -294,6 +375,74 @@ export class FeatureManager {
           this._setAudioStatus(`Erreur sortie Casque : ${err.message}`);
         }
       });
+    }
+  }
+
+  exportProfileJson() {
+    const PROFILE_KEYS = [
+      'mixdeck_deck_model_v1',
+      'mixdeck_features_v1',
+      'mixdeck_keybindings_azerty_v1',
+      'mixdeck_show_keybadges_v1',
+      'mixdeck_midi_config_v1',
+      'mixdeck_cue_store_v1',
+      'mixdeck_track_meta_v1',
+      'mixdeck_academy_progress_v1',
+    ];
+    const data = {};
+    for (const k of PROFILE_KEYS) {
+      try {
+        const v = localStorage.getItem(k);
+        if (v !== null) data[k] = v;
+      } catch (_) {}
+    }
+    const payload = {
+      app: 'MixDeck Studio',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      storage: data,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `MixDeck-Profil-${stamp}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    this.app.showToast('✓ Profil complet exporté (.json : raccourcis, MIDI, options, Hot Cues, étoiles & tags) !');
+  }
+
+  async importProfileJson(file) {
+    try {
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      if (!parsed || parsed.app !== 'MixDeck Studio' || !parsed.storage || typeof parsed.storage !== 'object') {
+        throw new Error('Fichier de profil MixDeck Studio invalide');
+      }
+      let count = 0;
+      for (const [k, v] of Object.entries(parsed.storage)) {
+        if (k.startsWith('mixdeck_') && typeof v === 'string') {
+          localStorage.setItem(k, v);
+          count++;
+        }
+      }
+      // Reload live managers cleanly
+      this._load();
+      this.applyAll(true);
+      this.renderToggles();
+      this.app.keyManager?._load();
+      this.app.keyManager?._rebuildReverseMap();
+      this.app.keyManager?.syncDomBadges();
+      this.app.midiManager?._loadConfig();
+      this.app.midiManager?._rebuildLookup();
+      this.app.library?._loadUserMeta?.();
+      this.app.library?.renderList();
+      const savedModel = localStorage.getItem('mixdeck_deck_model_v1');
+      if (savedModel && this.app.setDeckModel) this.app.setDeckModel(savedModel, true);
+      this.app.showToast(`✓ Profil importé avec succès (${count} sections restaurées) !`);
+    } catch (err) {
+      this.app.showToast(`Erreur import profil : ${err.message}`);
     }
   }
 
