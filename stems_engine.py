@@ -40,23 +40,23 @@ class StemsEngine:
         self._demucs_cmd = None
         self._has_cuda = False
 
-        # Candidate Python interpreters: local .venv-stems first, then current sys.executable
+        # Candidate Python interpreters: project .venv-stems, home ~/.venv-stems, then current sys.executable
         py_candidates = []
-        venv_py_unix = self.base_dir / ".venv-stems" / "bin" / "python"
-        venv_py_win = self.base_dir / ".venv-stems" / "Scripts" / "python.exe"
-        if venv_py_unix.is_file():
-            py_candidates.append(str(venv_py_unix))
-        if venv_py_win.is_file():
-            py_candidates.append(str(venv_py_win))
-        py_candidates.append(sys.executable)
+        for root in (self.base_dir, Path.home()):
+            for rel in ((".venv-stems", "bin", "python"), (".venv-stems", "Scripts", "python.exe")):
+                cand = root.joinpath(*rel)
+                if cand.is_file() and str(cand) not in py_candidates:
+                    py_candidates.append(str(cand))
+        if sys.executable not in py_candidates:
+            py_candidates.append(sys.executable)
 
         for py in py_candidates:
             try:
                 proc = subprocess.run(
-                    [py, "-c", "import demucs, torch; print('CUDA' if torch.cuda.is_available() else 'CPU')"],
+                    [py, "-c", "import demucs.separate, torch; print('CUDA' if torch.cuda.is_available() else 'CPU')"],
                     capture_output=True,
                     text=True,
-                    timeout=8,
+                    timeout=25,
                 )
                 if proc.returncode == 0:
                     self._demucs_cmd = [py, "-m", "demucs"]
@@ -76,8 +76,8 @@ class StemsEngine:
             "available": self._demucs_cmd is not None,
             "device": "cuda" if self._has_cuda else "cpu",
             "model": "htdemucs",
-            "install_unix": "python3 -m venv .venv-stems && .venv-stems/bin/pip install demucs",
-            "install_win": "py -3 -m venv .venv-stems && .venv-stems\\Scripts\\pip install demucs",
+            "install_unix": "python3 -m venv ~/.venv-stems && ~/.venv-stems/bin/pip install demucs numpy",
+            "install_win": "py -3 -m venv %USERPROFILE%\\.venv-stems && %USERPROFILE%\\.venv-stems\\Scripts\\pip install demucs numpy",
         }
 
     @staticmethod
