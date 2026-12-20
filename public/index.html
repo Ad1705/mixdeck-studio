@@ -19,11 +19,19 @@
         <div class="model-switcher" title="Choisir le modèle de platine célèbre à reproduire (sans couper la musique)">
           <label for="deck-model-select" class="model-label">PLATINE</label>
           <select id="deck-model-select" class="model-select">
-            <option value="minimal">🎛️ Pioneer DDJ-200</option>
-            <option value="club" selected>🎧 Pioneer DDJ-FLX4 / 400</option>
-            <option value="serato_mix3">💿 Mixtrack 3 (Serato)</option>
-            <option value="performance">🔥 Traktor S4 / DDJ-1000</option>
-            <option value="pro">⚡ CDJ-3000 + DJM-900</option>
+            <optgroup label="Platines connues &lt; 1000 €">
+              <option value="minimal">🎛️ Pioneer DDJ-200 (~160 €)</option>
+              <option value="serato_mix3">💿 Mixtrack 3 Serato (~250 €)</option>
+              <option value="pioneer_rev1">🎚️ Pioneer DDJ-REV1 (~290 €)</option>
+              <option value="hercules_500">🟡 Hercules Inpulse 500 (~300 €)</option>
+              <option value="roland_202">🥁 Roland DJ-202 (~300 €)</option>
+              <option value="club" selected>🎧 Pioneer DDJ-FLX4 (~320 €)</option>
+              <option value="pioneer_grv6">🚀 AlphaTheta DDJ-GRV6 (~850 €)</option>
+              <option value="performance">🔥 Traktor Kontrol S4 (~900 €)</option>
+            </optgroup>
+            <optgroup label="Régie Club Pro">
+              <option value="pro">⚡ CDJ-3000 + DJM-900</option>
+            </optgroup>
           </select>
         </div>
       </div>
@@ -809,16 +817,20 @@
         <div class="modal-body academy-modal-body">
           <div class="academy-toolbar">
             <div class="keys-tabs">
-              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (5 platines)</button>
+              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (9 platines)</button>
               <button class="keys-tab-btn academy-tab-btn" data-tab="exercises">🎯 Exercices pratiques (8 défis)</button>
             </div>
             <div class="academy-model-filters">
               <button class="lib-filter-btn academy-model-pill active" data-model="all">Toutes</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="minimal">🎛️ DDJ-200</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="club">🎧 DDJ-FLX4</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="serato_mix3">💿 Mixtrack 3</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="performance">🔥 Traktor S4</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="pro">⚡ CDJ-3000</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="minimal">DDJ-200</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="serato_mix3">Mixtrack 3</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="pioneer_rev1">DDJ-REV1</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="hercules_500">Inpulse 500</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="roland_202">Roland 202</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="club">DDJ-FLX4</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="pioneer_grv6">DDJ-GRV6</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="performance">Traktor S4</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="pro">CDJ-3000</button>
             </div>
           </div>
           <div id="academy-content" class="academy-grid"></div>
@@ -998,9 +1010,11 @@
             </div>
             <div class="keys-toolbar-right">
               <select id="midi-preset-select" class="fx-select" title="Choisir un préréglage de contrôleur USB-MIDI">
-                <option value="pioneer_ddj_flx4">Profil : Pioneer DDJ-FLX4 / 400 / 1000</option>
+                <option value="pioneer_ddj_flx4">Profil : Pioneer DDJ-FLX4 / 400 / GRV6 / REV1 / 1000</option>
                 <option value="pioneer_ddj_200">Profil : Pioneer DDJ-200</option>
                 <option value="numark_mixtrack_3">Profil : Numark Mixtrack 3 / Pro 3 (Serato)</option>
+                <option value="hercules_inpulse_500">Profil : Hercules DJControl Inpulse 500</option>
+                <option value="roland_dj_202">Profil : Roland DJ-202 (Serato)</option>
                 <option value="custom">Profil : Générique / Vide (MIDI Learn)</option>
               </select>
               <label class="keys-badge-toggle" title="Inverser le sens du Pitch Fader si + est en haut sur votre contrôleur">

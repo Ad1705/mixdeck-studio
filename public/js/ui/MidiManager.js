@@ -228,9 +228,99 @@ function buildNumarkMixtrack3Preset() {
   return m;
 }
 
+/**
+ * Mapping USB-MIDI officiel Hercules DJControl Inpulse 500 (~300 €).
+ * - Mixer global : Ch 1 (0)
+ * - Platine A : Ch 2 (1) transport/mixer/jog + Ch 7 (6) 8 Pads
+ * - Platine B : Ch 3 (2) transport/mixer/jog + Ch 8 (7) 8 Pads
+ */
+function buildHerculesInpulse500Preset() {
+  const m = {};
+  const addDeck = (prefix, ch, padCh) => {
+    m[`${prefix}.vinyl`] = { kind: 'note', ch, num: 0x03 };
+    m[`${prefix}.sync`] = { kind: 'note', ch, num: 0x05 };
+    m[`${prefix}.cue`] = { kind: 'note', ch, num: 0x06 };
+    m[`${prefix}.play`] = { kind: 'note', ch, num: 0x07 };
+    m[`${prefix}.jog.touch`] = { kind: 'note', ch, num: 0x08 };
+    m[`${prefix}.loop.in`] = { kind: 'note', ch, num: 0x09 };
+    m[`${prefix}.loop.out`] = { kind: 'note', ch, num: 0x0a };
+    m[`${prefix}.loop.exit`] = { kind: 'note', ch, num: 0x0b };
+    m[`${prefix}.pfl`] = { kind: 'note', ch, num: 0x0c };
+
+    m[`${prefix}.fader`] = { kind: 'cc', ch, num: 0x00 };
+    m[`${prefix}.filter`] = { kind: 'cc', ch, num: 0x01 };
+    m[`${prefix}.eq.low`] = { kind: 'cc', ch, num: 0x02 };
+    m[`${prefix}.eq.mid`] = { kind: 'cc', ch, num: 0x03 };
+    m[`${prefix}.eq.high`] = { kind: 'cc', ch, num: 0x04 };
+    m[`${prefix}.trim`] = { kind: 'cc', ch, num: 0x05 };
+    m[`${prefix}.pitch`] = { kind: 'cc', ch, num: 0x08 };
+    m[`${prefix}.jog.turn`] = { kind: 'cc', ch, num: 0x0a, jogMode: 'twos' };
+
+    for (let i = 0; i < 8; i++) {
+      m[`${prefix}.hotcue.${i}`] = { kind: 'note', ch: padCh, num: i };
+    }
+  };
+
+  addDeck('deckA', 1, 6);
+  addDeck('deckB', 2, 7);
+
+  m['mixer.crossfader'] = { kind: 'cc', ch: 0, num: 0x00 };
+  m['mixer.master'] = { kind: 'cc', ch: 0, num: 0x03 };
+  m['mixer.cueVol'] = { kind: 'cc', ch: 0, num: 0x04 };
+  m['mixer.cueMix'] = { kind: 'cc', ch: 0, num: 0x05 };
+  m['mixer.fx.toggle'] = { kind: 'note', ch: 0, num: 0x06 };
+  m['mixer.fx.level'] = { kind: 'cc', ch: 0, num: 0x06 };
+  return m;
+}
+
+/**
+ * Mapping USB-MIDI Roland DJ-202 (~300 € · Serato).
+ * - Deck A : Ch 1 (0) + Ch 5 (4) 8 Pads
+ * - Deck B : Ch 2 (1) + Ch 6 (5) 8 Pads
+ * - Mixer : Ch 7 (6)
+ */
+function buildRolandDj202Preset() {
+  const m = {};
+  const addDeck = (prefix, ch, padCh) => {
+    m[`${prefix}.play`] = { kind: 'note', ch, num: 0x00 };
+    m[`${prefix}.cue`] = { kind: 'note', ch, num: 0x01 };
+    m[`${prefix}.sync`] = { kind: 'note', ch, num: 0x02 };
+    m[`${prefix}.pfl`] = { kind: 'note', ch, num: 0x04 };
+    m[`${prefix}.jog.touch`] = { kind: 'note', ch, num: 0x06 };
+    m[`${prefix}.loop.4`] = { kind: 'note', ch, num: 0x10 };
+    m[`${prefix}.loop.in`] = { kind: 'note', ch, num: 0x11 };
+    m[`${prefix}.loop.out`] = { kind: 'note', ch, num: 0x12 };
+    m[`${prefix}.loop.exit`] = { kind: 'note', ch, num: 0x13 };
+
+    m[`${prefix}.pitch`] = { kind: 'cc', ch, num: 0x09, lsb: 0x29 };
+    m[`${prefix}.jog.turn`] = { kind: 'cc', ch, num: 0x06, jogMode: 'pioneer64' };
+    m[`${prefix}.trim`] = { kind: 'cc', ch, num: 0x16 };
+    m[`${prefix}.eq.high`] = { kind: 'cc', ch, num: 0x17 };
+    m[`${prefix}.eq.mid`] = { kind: 'cc', ch, num: 0x18 };
+    m[`${prefix}.eq.low`] = { kind: 'cc', ch, num: 0x19 };
+    m[`${prefix}.filter`] = { kind: 'cc', ch, num: 0x1a };
+    m[`${prefix}.fader`] = { kind: 'cc', ch, num: 0x1c };
+
+    for (let i = 0; i < 8; i++) {
+      m[`${prefix}.hotcue.${i}`] = { kind: 'note', ch: padCh, num: i };
+    }
+  };
+
+  addDeck('deckA', 0, 4);
+  addDeck('deckB', 1, 5);
+
+  m['mixer.crossfader'] = { kind: 'cc', ch: 6, num: 0x08 };
+  m['mixer.master'] = { kind: 'cc', ch: 6, num: 0x0a };
+  m['mixer.cueMix'] = { kind: 'cc', ch: 6, num: 0x0b };
+  m['mixer.cueVol'] = { kind: 'cc', ch: 6, num: 0x0c };
+  m['mixer.fx.toggle'] = { kind: 'note', ch: 8, num: 0x00 };
+  m['mixer.fx.level'] = { kind: 'cc', ch: 8, num: 0x02 };
+  return m;
+}
+
 export const MIDI_PRESETS = {
   pioneer_ddj_flx4: {
-    name: 'Pioneer DDJ-FLX4 / DDJ-400 / DDJ-1000',
+    name: 'Pioneer DDJ-FLX4 / 400 / GRV6 / REV1 / 1000',
     map: buildPioneerPreset(false),
   },
   pioneer_ddj_200: {
@@ -240,6 +330,14 @@ export const MIDI_PRESETS = {
   numark_mixtrack_3: {
     name: 'Numark Mixtrack 3 / Pro 3 (Serato)',
     map: buildNumarkMixtrack3Preset(),
+  },
+  hercules_inpulse_500: {
+    name: 'Hercules DJControl Inpulse 500',
+    map: buildHerculesInpulse500Preset(),
+  },
+  roland_dj_202: {
+    name: 'Roland DJ-202 (Serato)',
+    map: buildRolandDj202Preset(),
   },
   custom: {
     name: 'Générique / Vide (MIDI Learn 1 clic)',
@@ -427,11 +525,15 @@ export class MidiManager {
 
   _maybeAutoSelectPreset(deviceName) {
     const name = String(deviceName || '').toUpperCase();
-    if ((name.includes('MIXTRACK') || name.includes('NUMARK')) && this.presetId !== 'numark_mixtrack_3') {
+    if ((name.includes('INPULSE') || name.includes('HERCULES')) && this.presetId !== 'hercules_inpulse_500') {
+      this.applyPreset('hercules_inpulse_500', false);
+    } else if ((name.includes('DJ-202') || name.includes('ROLAND')) && this.presetId !== 'roland_dj_202') {
+      this.applyPreset('roland_dj_202', false);
+    } else if ((name.includes('MIXTRACK') || name.includes('NUMARK')) && this.presetId !== 'numark_mixtrack_3') {
       this.applyPreset('numark_mixtrack_3', false);
     } else if (name.includes('DDJ-200') && this.presetId !== 'pioneer_ddj_200') {
       this.applyPreset('pioneer_ddj_200', false);
-    } else if ((name.includes('DDJ-FLX4') || name.includes('DDJ-400') || name.includes('DDJ-1000')) && this.presetId !== 'pioneer_ddj_flx4') {
+    } else if ((name.includes('DDJ-FLX') || name.includes('DDJ-400') || name.includes('DDJ-GRV') || name.includes('DDJ-REV') || name.includes('DDJ-1000')) && this.presetId !== 'pioneer_ddj_flx4') {
       this.applyPreset('pioneer_ddj_flx4', false);
     }
   }

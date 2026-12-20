@@ -36,12 +36,16 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
 
 ## Fonctionnalités principales
 
-- **5 Modèles de Platines célèbres avec placement physique authentique des boutons (changement en 1 clic sans couper la musique)** :
-  - **🎛️ Pioneer DDJ-200** *(Minimal)* : boutons ronds `CUE` (orange) au-dessus de `PLAY` (vert) en bas à gauche du Jog Wheel, Pitch Fader à droite, grands Jog Wheels, EQ 3 bandes et Crossfader.
-  - **🎧 Pioneer DDJ-FLX4 / 400** *(Club — par défaut)* : Boucles au-dessus du Jog Wheel, `CUE`/`PLAY` ronds en bas à gauche, Pitch Fader à droite sur les 2 platines, 4 Pads Performance en bas, Filtre Color FX, EQ Kill et Beat FX.
-  - **💿 Numark Mixtrack 3 / Pro 3 (Serato)** : longs *Pitch Faders* 100mm en miroir (à gauche sur A, à droite sur B), grands plateaux métalliques, barre Transport Serato (`SYNC / CUE / PLAY`), 8 Pads en grille `2×4`, Filtre, Beat FX & Sampler.
-  - **🔥 Traktor Kontrol S4 / DDJ-1000** *(Performance)* : layout symétrique en miroir (Pitch à gauche sur A / à droite sur B), Stems & Boucles en haut, barre Transport rectangulaire (`SYNC / CUE / PLAY`) et 8 Pads RGB en grille `2×4`.
-  - **⚡ Pioneer CDJ-3000 + DJM-900NXS2** *(Pro Studio)* : placement club Pioneer complet (Boucles en haut, `CUE`/`PLAY` ronds à gauche, Pitch à droite sur A & B, 8 Hot Cues en `2×4`, *Beatgrid Shift*, *Vinyl Brake*, *Split Mono*…).
+- **9 Modèles de Platines célèbres (dont 8 à moins de 1000 €) avec placement physique authentique des boutons (changement en 1 clic sans couper la musique)** :
+  - **🎛️ Pioneer DDJ-200 (~160 €)** *(Minimal)* : boutons ronds `CUE`/`PLAY` en bas à gauche du Jog Wheel, Pitch à droite, grands Jog Wheels, EQ 3 bandes & Crossfader.
+  - **💿 Numark Mixtrack 3 / Pro 3 (~250 € · Serato)** : longs *Pitch Faders* 100mm en miroir, grands plateaux métalliques, barre Transport Serato (`SYNC / CUE / PLAY`) & 8 Pads `2×4`.
+  - **🎚️ Pioneer DDJ-REV1 (~290 € · Battle / Scratch)** : **Pitch Fader horizontal tout en haut** façon platines vinyles Battle, grand Jog Scratch, `CUE`/`PLAY` ronds, Stems & 8 Pads `2×4`.
+  - **🟡 Hercules DJControl Inpulse 500 (~300 €)** : finition métal doré, Pitch en miroir, Boucles, Stems, Filtre & 8 Pads `2×4` (profil MIDI dédié inclus).
+  - **🥁 Roland DJ-202 (~300 € · Serato)** : look AIRA vert/ambre, **Sampler 8 Pads** (esprit TR-808/909) mis en avant, Stems & 8 Hot Cues (profil MIDI dédié inclus).
+  - **🎧 Pioneer DDJ-FLX4 / 400 (~320 € · Club — par défaut)** : Boucles au-dessus du Jog, `CUE`/`PLAY` ronds en bas à gauche, Pitch à droite sur les 2 platines, 4 Pads Performance, Filtre & Beat FX.
+  - **🚀 AlphaTheta / Pioneer DDJ-GRV6 (~850 €)** : ergonomie club CDJ-3000 sous 1000 € avec **Groove Circuit (Stems)** au-dessus du Jog, `CUE`/`PLAY` ronds, Pitch à droite, Beat Jump & 8 Pads `2×4`.
+  - **🔥 Traktor Kontrol S4 (~900 € · Performance)** : layout symétrique en miroir, Stems & Boucles en haut, Transport rectangulaire & 8 Pads RGB `2×4`.
+  - **⚡ Pioneer CDJ-3000 + DJM-900NXS2** *(Régie Club Pro)* : 100 % des contrôles club (*Beatgrid Shift*, *Vinyl Brake*, *Split Mono*…).
 - **🎹 Contrôleur DJ USB-MIDI natif (Web MIDI API + MIDI Learn 1 clic + Retour LEDs)** :
   - Branchez une vraie platine DJ USB-MIDI (**Pioneer DDJ-200, DDJ-FLX4, DDJ-400, DDJ-1000, Numark Mixtrack 3 / Pro 3 (Serato), Hercules Inpulse…**) dans Chrome, Edge, Brave ou Firefox : détection Plug & Play automatique.
   - Préréglages prêts à l'emploi (**Pioneer DDJ-FLX4 / 400 / 1000**, **Pioneer DDJ-200**, **Numark Mixtrack 3 / Pro 3 (Serato)**) avec décodage **14-bit (MSB+LSB)** sur les Pitch Faders / Volume / Crossfader, gestion des **Jog Wheels** (encodage 64-centered Pioneer & complément à 2 Numark) et **retour LED matériel** (Play, Cue, Sync, PFL, Boucles, Hot Cues).

@@ -1422,10 +1422,14 @@ class MixDeckApp {
     if (!appEl || !selectEl) return;
 
     const MODEL_INFO = {
-      minimal: '🎛️ Pioneer DDJ-200 (Minimal) : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
-      club: '🎧 Pioneer DDJ-FLX4 / 400 : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
-      serato_mix3: '💿 Numark Mixtrack 3 / Pro 3 (Serato) : Pitch Faders 100mm en miroir, 8 Pads (2×4), Filtre, Beat FX & Sampler',
-      performance: '🔥 Traktor Kontrol S4 / DDJ-1000 : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
+      minimal: '🎛️ Pioneer DDJ-200 (~160 €) : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
+      serato_mix3: '💿 Numark Mixtrack 3 / Pro 3 (~250 €) : Pitch Faders 100mm en miroir, 8 Pads (2×4), Filtre, Beat FX & Sampler',
+      pioneer_rev1: '🎚️ Pioneer DDJ-REV1 (~290 € · Battle) : Pitch Fader HORIZONTAL en haut façon platines vinyles, grand Jog Scratch, Stems & 8 Pads',
+      hercules_500: '🟡 Hercules DJControl Inpulse 500 (~300 €) : finition métal doré, Pitch en miroir, Boucles, Stems, Filtre & 8 Pads (2×4)',
+      roland_202: '🥁 Roland DJ-202 (~300 € · Serato) : look AIRA vert/ambre, Sampler 8 pads TR-808/909 mis en avant, Stems & 8 Hot Cues',
+      club: '🎧 Pioneer DDJ-FLX4 / 400 (~320 €) : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
+      pioneer_grv6: '🚀 AlphaTheta / Pioneer DDJ-GRV6 (~850 €) : Groove Circuit (Stems) au-dessus du Jog CDJ, CUE/PLAY ronds, Pitch à droite & 8 Pads',
+      performance: '🔥 Traktor Kontrol S4 (~900 €) : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
       pro: '⚡ Pioneer CDJ-3000 + DJM-900NXS2 : 100 % des contrôles club (Beatgrid Shift, Brake, Split Mono…)',
     };
 
@@ -1520,9 +1524,11 @@ class MixDeckApp {
       const curModel = document.getElementById('app')?.dataset.deckModel || 'club';
       const defaultTarget = curModel === 'performance'
         ? 'traktor'
-        : curModel === 'serato_mix3'
+        : ['serato_mix3', 'pioneer_rev1', 'roland_202'].includes(curModel)
           ? 'serato_denon'
-          : 'pioneer_cdj';
+          : curModel === 'hercules_500'
+            ? 'virtualdj'
+            : 'pioneer_cdj';
       selectTarget(defaultTarget);
       statusBox.classList.add('hidden');
       modal.classList.remove('hidden');

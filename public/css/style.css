@@ -2343,25 +2343,29 @@ body.show-key-badges .key-hint-badge {
    DECK MODELS / PRESETS — AUTHENTIC PHYSICAL HARDWARE BUTTON PLACEMENT
    ============================================================================ */
 
-/* --- SHARED AUTHENTIC PIONEER HARDWARE LAYOUT (DDJ-200, DDJ-FLX4/400, CDJ-3000) ---
+/* --- SHARED AUTHENTIC PIONEER HARDWARE LAYOUT (DDJ-200, DDJ-FLX4/400, DDJ-GRV6, CDJ-3000) ---
    • Loop IN/OUT/Auto-Loop placé AU-DESSUS du Jog Wheel (style CDJ/DDJ)
    • Boutons ronds CUE (orange) au-dessus de PLAY/PAUSE (vert) en BAS À GAUCHE du Jog Wheel
    • Pitch Fader TOUJOURS À DROITE sur Platine A ET Platine B (asymétrie club Pioneer)
    • Hot Cues Performance Pads directement sous le plateau */
 .dj-app[data-deck-model="minimal"] .deck-header,
 .dj-app[data-deck-model="club"] .deck-header,
+.dj-app[data-deck-model="pioneer_grv6"] .deck-header,
 .dj-app[data-deck-model="pro"] .deck-header { order: 1; }
 
 .dj-app[data-deck-model="minimal"] .overview-wrap,
 .dj-app[data-deck-model="club"] .overview-wrap,
+.dj-app[data-deck-model="pioneer_grv6"] .overview-wrap,
 .dj-app[data-deck-model="pro"] .overview-wrap { order: 2; }
 
 .dj-app[data-deck-model="minimal"] .loop-section,
 .dj-app[data-deck-model="club"] .loop-section,
+.dj-app[data-deck-model="pioneer_grv6"] .loop-section,
 .dj-app[data-deck-model="pro"] .loop-section { order: 3; }
 
 .dj-app[data-deck-model="minimal"] .deck-body,
 .dj-app[data-deck-model="club"] .deck-body,
+.dj-app[data-deck-model="pioneer_grv6"] .deck-body,
 .dj-app[data-deck-model="pro"] .deck-body {
   order: 4;
   grid-template-columns: 68px minmax(0, 1fr) 74px;
@@ -2371,6 +2375,7 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="minimal"] .hotcues-section,
 .dj-app[data-deck-model="club"] .hotcues-section,
+.dj-app[data-deck-model="pioneer_grv6"] .hotcues-section,
 .dj-app[data-deck-model="pro"] .hotcues-section { order: 5; }
 
 .dj-app[data-deck-model="pro"] .jump-section { order: 6; }
@@ -2379,6 +2384,7 @@ body.show-key-badges .key-hint-badge {
 /* Pioneer Circular CUE (top) + PLAY/PAUSE (bottom) at bottom-left of Jog Wheel */
 .dj-app[data-deck-model="minimal"] .transport-row,
 .dj-app[data-deck-model="club"] .transport-row,
+.dj-app[data-deck-model="pioneer_grv6"] .transport-row,
 .dj-app[data-deck-model="pro"] .transport-row {
   flex-direction: column;
   justify-content: flex-end;
@@ -2390,6 +2396,7 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="minimal"] .sync-btn,
 .dj-app[data-deck-model="club"] .sync-btn,
+.dj-app[data-deck-model="pioneer_grv6"] .sync-btn,
 .dj-app[data-deck-model="pro"] .sync-btn {
   order: 1;
   margin-bottom: auto;
@@ -2402,6 +2409,7 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="minimal"] .cue-btn,
 .dj-app[data-deck-model="club"] .cue-btn,
+.dj-app[data-deck-model="pioneer_grv6"] .cue-btn,
 .dj-app[data-deck-model="pro"] .cue-btn {
   order: 2;
   width: 56px;
@@ -2415,6 +2423,7 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="minimal"] .play-btn,
 .dj-app[data-deck-model="club"] .play-btn,
+.dj-app[data-deck-model="pioneer_grv6"] .play-btn,
 .dj-app[data-deck-model="pro"] .play-btn {
   order: 3;
   width: 56px;
@@ -2428,6 +2437,7 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="minimal"] .cue-btn.active,
 .dj-app[data-deck-model="club"] .cue-btn.active,
+.dj-app[data-deck-model="pioneer_grv6"] .cue-btn.active,
 .dj-app[data-deck-model="pro"] .cue-btn.active {
   background: radial-gradient(circle at 50% 45%, rgba(255, 145, 0, 0.45), rgba(255, 145, 0, 0.18));
   box-shadow: 0 0 18px rgba(255, 145, 0, 0.65), inset 0 0 8px rgba(255, 145, 0, 0.45);
@@ -2435,6 +2445,7 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="minimal"] .play-btn.playing,
 .dj-app[data-deck-model="club"] .play-btn.playing,
+.dj-app[data-deck-model="pioneer_grv6"] .play-btn.playing,
 .dj-app[data-deck-model="pro"] .play-btn.playing {
   background: radial-gradient(circle at 50% 45%, rgba(0, 230, 118, 0.4), rgba(0, 230, 118, 0.16));
   box-shadow: 0 0 18px rgba(0, 230, 118, 0.65), inset 0 0 8px rgba(0, 230, 118, 0.45);
@@ -2600,6 +2611,244 @@ body.show-key-badges .key-hint-badge {
   height: 32px;
   border-color: rgba(148, 163, 184, 0.26);
 }
+
+/* --- 3b. PIONEER DDJ-REV1 (~290 € · Battle / Scratch : Pitch HORIZONTAL EN HAUT, grand Jog Scratch, CUE/PLAY ronds, 8 Pads 2×4) --- */
+.dj-app[data-deck-model="pioneer_rev1"] .jump-section,
+.dj-app[data-deck-model="pioneer_rev1"] #btn-split-mono {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .deck {
+  background: linear-gradient(180deg, #16141d 0%, #09080d 100%);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .deck-a { border-top: 3px solid #ef4444; }
+.dj-app[data-deck-model="pioneer_rev1"] .deck-b { border-top: 3px solid #38bdf8; }
+
+.dj-app[data-deck-model="pioneer_rev1"] .deck-header { order: 1; }
+.dj-app[data-deck-model="pioneer_rev1"] .overview-wrap { order: 2; }
+.dj-app[data-deck-model="pioneer_rev1"] .deck-body {
+  order: 3;
+  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-areas:
+    "pitch pitch"
+    "transport platter";
+  gap: 6px;
+}
+.dj-app[data-deck-model="pioneer_rev1"] .loop-section { order: 4; }
+.dj-app[data-deck-model="pioneer_rev1"] .stems-section { order: 5; }
+.dj-app[data-deck-model="pioneer_rev1"] .hotcues-section { order: 6; }
+
+/* Authentic Battle-style HORIZONTAL Pitch Fader across the top of each deck */
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-column {
+  flex-direction: row;
+  height: auto;
+  padding: 5px 8px;
+  gap: 8px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-top-btns,
+.dj-app[data-deck-model="pioneer_rev1"] .nudge-btns {
+  flex-direction: row;
+  width: auto;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-slider-wrap {
+  flex-direction: row;
+  min-height: 24px;
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader {
+  writing-mode: horizontal-tb;
+  width: 100%;
+  height: 22px;
+  cursor: ew-resize;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 6px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader::-webkit-slider-thumb {
+  width: 12px;
+  height: 20px;
+  margin-left: 0;
+  margin-top: -7px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .transport-row {
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .sync-btn {
+  order: 1;
+  margin-bottom: auto;
+  width: 58px;
+  height: 26px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .cue-btn,
+.dj-app[data-deck-model="pioneer_rev1"] .play-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border-width: 2.5px;
+}
+.dj-app[data-deck-model="pioneer_rev1"] .cue-btn { order: 2; }
+.dj-app[data-deck-model="pioneer_rev1"] .play-btn { order: 3; }
+
+.dj-app[data-deck-model="pioneer_rev1"] .jog-container,
+.dj-app[data-deck-model="pioneer_rev1"] .jog-canvas {
+  width: 196px;
+  height: 196px;
+}
+
+.dj-app[data-deck-model="pioneer_rev1"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.dj-app[data-deck-model="pioneer_rev1"] .hotcue-pad { height: 30px; }
+
+/* --- 3c. HERCULES DJCONTROL INPULSE 500 (~300 € · Métal brossé or/champagne, Pitch miroir, 8 Pads 2×4, Beatmatch) --- */
+.dj-app[data-deck-model="hercules_500"] .jump-section,
+.dj-app[data-deck-model="hercules_500"] #a-brake-btn,
+.dj-app[data-deck-model="hercules_500"] #b-brake-btn,
+.dj-app[data-deck-model="hercules_500"] #xf-reverse {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="hercules_500"] .model-select {
+  border-color: #f5b942;
+  color: #fde68a;
+}
+
+.dj-app[data-deck-model="hercules_500"] .deck {
+  background: linear-gradient(180deg, #17171c 0%, #0b0b0f 100%);
+  border-color: rgba(245, 185, 66, 0.24);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="hercules_500"] .deck-a { border-top: 3px solid #f5b942; }
+.dj-app[data-deck-model="hercules_500"] .deck-b { border-top: 3px solid #fb7185; }
+.dj-app[data-deck-model="hercules_500"] .mixer { border-color: rgba(245, 185, 66, 0.3); }
+
+.dj-app[data-deck-model="hercules_500"] .deck-header { order: 1; }
+.dj-app[data-deck-model="hercules_500"] .overview-wrap { order: 2; }
+.dj-app[data-deck-model="hercules_500"] .loop-section { order: 3; }
+.dj-app[data-deck-model="hercules_500"] .stems-section { order: 4; }
+.dj-app[data-deck-model="hercules_500"] .deck-body { order: 5; }
+.dj-app[data-deck-model="hercules_500"] .hotcues-section { order: 6; }
+
+.dj-app[data-deck-model="hercules_500"] .jog-container,
+.dj-app[data-deck-model="hercules_500"] .jog-canvas {
+  width: 196px;
+  height: 196px;
+}
+
+.dj-app[data-deck-model="hercules_500"] .transport-row {
+  justify-content: space-between;
+  gap: 8px;
+}
+.dj-app[data-deck-model="hercules_500"] .transport-btn { flex: 1; height: 35px; border-radius: 5px; }
+.dj-app[data-deck-model="hercules_500"] .sync-btn { order: 1; }
+.dj-app[data-deck-model="hercules_500"] .cue-btn { order: 2; }
+.dj-app[data-deck-model="hercules_500"] .play-btn { order: 3; }
+
+.dj-app[data-deck-model="hercules_500"] .hotcue-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.dj-app[data-deck-model="hercules_500"] .hotcue-pad { height: 30px; }
+
+/* --- 3d. ROLAND DJ-202 (~300 € · Look AIRA Vert/Ambre, Sampler TR-808/909 mis en avant, 8 Pads 2×4) --- */
+.dj-app[data-deck-model="roland_202"] .jump-section,
+.dj-app[data-deck-model="roland_202"] #a-brake-btn,
+.dj-app[data-deck-model="roland_202"] #b-brake-btn,
+.dj-app[data-deck-model="roland_202"] #btn-split-mono {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="roland_202"] .model-select {
+  border-color: #00e676;
+  color: #86efac;
+}
+
+.dj-app[data-deck-model="roland_202"] .deck {
+  background: linear-gradient(180deg, #101815 0%, #070b09 100%);
+  border-color: rgba(0, 230, 118, 0.22);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="roland_202"] .deck-a { border-top: 3px solid #00e676; }
+.dj-app[data-deck-model="roland_202"] .deck-b { border-top: 3px solid #ff9100; }
+.dj-app[data-deck-model="roland_202"] .sampler-bar {
+  border-color: rgba(0, 230, 118, 0.55);
+  box-shadow: 0 0 12px rgba(0, 230, 118, 0.16);
+}
+
+.dj-app[data-deck-model="roland_202"] .deck-header { order: 1; }
+.dj-app[data-deck-model="roland_202"] .overview-wrap { order: 2; }
+.dj-app[data-deck-model="roland_202"] .loop-section { order: 3; }
+.dj-app[data-deck-model="roland_202"] .stems-section { order: 4; }
+.dj-app[data-deck-model="roland_202"] .deck-body { order: 5; }
+.dj-app[data-deck-model="roland_202"] .hotcues-section { order: 6; }
+
+.dj-app[data-deck-model="roland_202"] .jog-container,
+.dj-app[data-deck-model="roland_202"] .jog-canvas {
+  width: 196px;
+  height: 196px;
+}
+
+.dj-app[data-deck-model="roland_202"] .transport-row { justify-content: space-between; gap: 8px; }
+.dj-app[data-deck-model="roland_202"] .transport-btn { flex: 1; height: 35px; border-radius: 5px; }
+.dj-app[data-deck-model="roland_202"] .sync-btn { order: 1; }
+.dj-app[data-deck-model="roland_202"] .cue-btn { order: 2; }
+.dj-app[data-deck-model="roland_202"] .play-btn { order: 3; }
+
+.dj-app[data-deck-model="roland_202"] .hotcue-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.dj-app[data-deck-model="roland_202"] .hotcue-pad { height: 30px; }
+
+/* --- 3e. ALPHATHETA / PIONEER DDJ-GRV6 (~850 € · Club sous 1000 € : Groove Circuit / Stems EN HAUT, CUE/PLAY ronds à gauche, Pitch à droite, Pads 2×4) --- */
+.dj-app[data-deck-model="pioneer_grv6"] .grid-shift-group,
+.dj-app[data-deck-model="pioneer_grv6"] #xf-reverse {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="pioneer_grv6"] .model-select {
+  border-color: #a78bfa;
+  color: #ddd6fe;
+}
+
+.dj-app[data-deck-model="pioneer_grv6"] .deck {
+  background: linear-gradient(180deg, #141724 0%, #090b12 100%);
+  border-color: rgba(167, 139, 250, 0.25);
+  gap: 6px;
+}
+
+/* Signature Groove Circuit / Stems placed right above the CDJ Jog Wheel! */
+.dj-app[data-deck-model="pioneer_grv6"] .stems-section {
+  order: 3;
+  border-color: rgba(167, 139, 250, 0.45);
+}
+.dj-app[data-deck-model="pioneer_grv6"] .loop-section { order: 3; }
+.dj-app[data-deck-model="pioneer_grv6"] .deck-body { order: 4; }
+.dj-app[data-deck-model="pioneer_grv6"] .hotcues-section { order: 5; }
+.dj-app[data-deck-model="pioneer_grv6"] .jump-section { order: 6; }
+
+.dj-app[data-deck-model="pioneer_grv6"] .jog-container,
+.dj-app[data-deck-model="pioneer_grv6"] .jog-canvas {
+  width: 190px;
+  height: 190px;
+}
+
+.dj-app[data-deck-model="pioneer_grv6"] .hotcue-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.dj-app[data-deck-model="pioneer_grv6"] .hotcue-pad { height: 30px; }
 
 /* --- 4. TRAKTOR KONTROL S4 / DDJ-1000 (Layout miroir Traktor : Stems & Boucles en haut, Pitch en miroir, Transport rectangulaire, Pads 2×4) --- */
 .dj-app[data-deck-model="performance"] .grid-shift-group,
