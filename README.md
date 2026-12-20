@@ -4,11 +4,22 @@ Un logiciel complet de simulation de platines DJ conçu pour s'entraîner au mix
 
 ## Lancement rapide
 
+**Prérequis :** Python 3 installé (aucune dépendance externe à installer).
+
+### 1. Récupérer le projet
 ```bash
-cd /home/arthur/.gemini/antigravity/scratch/dj-studio
-./start.sh
+git clone https://github.com/Ad1705/mixdeck-studio.git
+cd mixdeck-studio
 ```
-*(ou `python3 server.py`)*
+*(Ou téléchargez le ZIP depuis GitHub via **Code → Download ZIP** puis décompressez le dossier.)*
+
+### 2. Démarrer le logiciel
+- **Linux / macOS** :
+  ```bash
+  ./start.sh
+  ```
+  *(ou `python3 server.py`)*
+- **Windows** : double-cliquez sur `start.bat` *(ou lancez `python server.py` dans un terminal)*.
 
 Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Edge…).
 
