@@ -38,8 +38,13 @@ class MixDeckApp {
     this.autoMixBusy = false;
     this._recentAutoMixIds = [];
 
-    // Load generation counters to prevent race conditions on rapid track clicks
+    // Load generation counters & AbortControllers to cancel stale downloads on rapid track clicks
     this._loadSeq = { A: 0, B: 0 };
+    this._loadAbort = { A: null, B: null };
+    this._lastRefKey = undefined;
+    this._lastMidiLedMs = 0;
+    this._midiLedBuf = {};
+    this._lastLoopErrMs = 0;
 
     // Cached DOM references for zero-lookup 60fps render loop
     this._dom = {
@@ -279,6 +284,12 @@ class MixDeckApp {
 
   async loadTrackToDeck(trackItem, deckId, opts = {}) {
     const seq = ++this._loadSeq[deckId];
+    if (this._loadAbort[deckId]) {
+      try { this._loadAbort[deckId].abort(); } catch (_) {}
+    }
+    const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    this._loadAbort[deckId] = abortCtrl;
+
     const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
     const prefix = deckId.toLowerCase();
     const titleEl = document.getElementById(`${prefix}-title`);
@@ -307,7 +318,8 @@ class MixDeckApp {
         const arrBuf = await trackItem.file.arrayBuffer();
         audioBuffer = await this._decodeAudioBuffer(arrBuf);
       } else if (trackItem.url) {
-        const res = await fetch(trackItem.url);
+        const fetchOpts = abortCtrl ? { signal: abortCtrl.signal } : undefined;
+        const res = await fetch(trackItem.url, fetchOpts);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const arrBuf = await res.arrayBuffer();
         audioBuffer = await this._decodeAudioBuffer(arrBuf);
@@ -370,6 +382,8 @@ class MixDeckApp {
         this.showToast(`Platine ${deckId} : ${trackItem.title} (${analysis.bpm.toFixed(1)} BPM${cueInfo})`);
       }
     } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (this._loadSeq[deckId] !== seq) return;
       console.error(err);
       titleEl.textContent = 'Erreur de chargement';
       artistEl.textContent = 'Format audio non reconnu ou fichier inaccessible';
@@ -1145,6 +1159,7 @@ class MixDeckApp {
     const MODEL_INFO = {
       minimal: '🎛️ Pioneer DDJ-200 (Minimal) : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
       club: '🎧 Pioneer DDJ-FLX4 / 400 : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
+      serato_mix3: '💿 Numark Mixtrack 3 / Pro 3 (Serato) : Pitch Faders 100mm en miroir, 8 Pads (2×4), Filtre, Beat FX & Sampler',
       performance: '🔥 Traktor Kontrol S4 / DDJ-1000 : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
       pro: '⚡ Pioneer CDJ-3000 + DJM-900NXS2 : 100 % des contrôles club (Beatgrid Shift, Brake, Split Mono…)',
     };
@@ -1238,7 +1253,12 @@ class MixDeckApp {
 
     openBtn.addEventListener('click', () => {
       const curModel = document.getElementById('app')?.dataset.deckModel || 'club';
-      selectTarget(curModel === 'performance' ? 'traktor' : 'pioneer_cdj');
+      const defaultTarget = curModel === 'performance'
+        ? 'traktor'
+        : curModel === 'serato_mix3'
+          ? 'serato_denon'
+          : 'pioneer_cdj';
+      selectTarget(defaultTarget);
       statusBox.classList.add('hidden');
       modal.classList.remove('hidden');
       refreshUsbList();
@@ -2456,44 +2476,45 @@ class MixDeckApp {
     );
   }
 
-  _syncMidiLeds() {
+  _syncMidiLeds(nowMs) {
     if (!this.midiManager || !this.midiManager.ledFeedback || this.midiManager.connectedOutputs.length === 0) return;
+    if (nowMs - this._lastMidiLedMs < 50) return; // Max 20 Hz LED refresh (smooth & low overhead)
+    this._lastMidiLedMs = nowMs;
+
     const dA = this.engine.deckA;
     const dB = this.engine.deckB;
-    const syncedA = !this.blindMode && dB.buffer && dA.buffer && Math.abs(dA.getEffectiveBpm() - dB.getEffectiveBpm()) < 0.15;
-    const syncedB = syncedA;
+    const synced = !this.blindMode && dB.buffer && dA.buffer && Math.abs(dA.getEffectiveBpm() - dB.getEffectiveBpm()) < 0.15;
 
-    const leds = {
-      'deckA.play': dA.isPlaying && !dA.cuePreviewing,
-      'deckA.cue': dA.cuePreviewing || Boolean(dA.buffer && !dA.isPlaying),
-      'deckA.sync': syncedA,
-      'deckA.pfl': dA.pflActive,
-      'deckA.loop.4': dA.loopActive && Math.abs(dA.loopBeats - 4) < 0.01,
-      'deckA.loop.exit': dA.loopActive,
-      'deckA.slip': dA.slipMode,
-      'deckA.quantize': dA.quantize,
-      'deckA.kill.low': dA.eqKills.low,
-      'deckA.stem.vocals': dA.stemEnabled.vocals,
-      'deckA.stem.drums': dA.stemEnabled.drums,
-      'deckA.stem.bass': dA.stemEnabled.bass,
-      'deckA.stem.other': dA.stemEnabled.other,
+    const leds = this._midiLedBuf;
+    leds['deckA.play'] = dA.isPlaying && !dA.cuePreviewing;
+    leds['deckA.cue'] = dA.cuePreviewing || Boolean(dA.buffer && !dA.isPlaying);
+    leds['deckA.sync'] = synced;
+    leds['deckA.pfl'] = dA.pflActive;
+    leds['deckA.loop.4'] = dA.loopActive && Math.abs(dA.loopBeats - 4) < 0.01;
+    leds['deckA.loop.exit'] = dA.loopActive;
+    leds['deckA.slip'] = dA.slipMode;
+    leds['deckA.quantize'] = dA.quantize;
+    leds['deckA.kill.low'] = dA.eqKills.low;
+    leds['deckA.stem.vocals'] = dA.stemEnabled.vocals;
+    leds['deckA.stem.drums'] = dA.stemEnabled.drums;
+    leds['deckA.stem.bass'] = dA.stemEnabled.bass;
+    leds['deckA.stem.other'] = dA.stemEnabled.other;
 
-      'deckB.play': dB.isPlaying && !dB.cuePreviewing,
-      'deckB.cue': dB.cuePreviewing || Boolean(dB.buffer && !dB.isPlaying),
-      'deckB.sync': syncedB,
-      'deckB.pfl': dB.pflActive,
-      'deckB.loop.4': dB.loopActive && Math.abs(dB.loopBeats - 4) < 0.01,
-      'deckB.loop.exit': dB.loopActive,
-      'deckB.slip': dB.slipMode,
-      'deckB.quantize': dB.quantize,
-      'deckB.kill.low': dB.eqKills.low,
-      'deckB.stem.vocals': dB.stemEnabled.vocals,
-      'deckB.stem.drums': dB.stemEnabled.drums,
-      'deckB.stem.bass': dB.stemEnabled.bass,
-      'deckB.stem.other': dB.stemEnabled.other,
+    leds['deckB.play'] = dB.isPlaying && !dB.cuePreviewing;
+    leds['deckB.cue'] = dB.cuePreviewing || Boolean(dB.buffer && !dB.isPlaying);
+    leds['deckB.sync'] = synced;
+    leds['deckB.pfl'] = dB.pflActive;
+    leds['deckB.loop.4'] = dB.loopActive && Math.abs(dB.loopBeats - 4) < 0.01;
+    leds['deckB.loop.exit'] = dB.loopActive;
+    leds['deckB.slip'] = dB.slipMode;
+    leds['deckB.quantize'] = dB.quantize;
+    leds['deckB.kill.low'] = dB.eqKills.low;
+    leds['deckB.stem.vocals'] = dB.stemEnabled.vocals;
+    leds['deckB.stem.drums'] = dB.stemEnabled.drums;
+    leds['deckB.stem.bass'] = dB.stemEnabled.bass;
+    leds['deckB.stem.other'] = dB.stemEnabled.other;
 
-      'mixer.fx.toggle': this.engine.fxState.enabled,
-    };
+    leds['mixer.fx.toggle'] = this.engine.fxState.enabled;
 
     for (let i = 0; i < 8; i++) {
       leds[`deckA.hotcue.${i}`] = Boolean(dA.hotCues[i]);
@@ -2589,52 +2610,68 @@ class MixDeckApp {
 
   _startLoop() {
     const tick = () => {
-      const nowMs = performance.now();
-      const dtSec = Math.min(0.2, Math.max(0, (nowMs - this._lastFrameMs) / 1000));
-      this._lastFrameMs = nowMs;
+      try {
+        const nowMs = performance.now();
+        const dtSec = Math.min(0.2, Math.max(0, (nowMs - this._lastFrameMs) / 1000));
+        this._lastFrameMs = nowMs;
 
-      // Skip heavy Canvas & DOM repaints when tab is hidden in background (audio stays 100% live!)
-      if (!document.hidden) {
-        this.waveforms.draw(this.blindMode);
-        this.jogA.draw(this.blindMode);
-        this.jogB.draw(this.blindMode);
+        // Skip heavy Canvas & DOM repaints when tab is hidden in background (audio stays 100% live!)
+        if (!document.hidden) {
+          this.waveforms.draw(this.blindMode);
+          this.jogA.draw(this.blindMode);
+          this.jogB.draw(this.blindMode);
 
-        this.vuA.update(this.engine.deckA.getMeterLevel());
-        this.vuB.update(this.engine.deckB.getMeterLevel());
-        const mLevels = this.engine.getMasterMeterLevels();
-        this.vuMasterL.update(mLevels.left);
-        this.vuMasterR.update(mLevels.right);
+          this.vuA.update(this.engine.deckA.getMeterLevel());
+          this.vuB.update(this.engine.deckB.getMeterLevel());
+          const mLevels = this.engine.getMasterMeterLevels();
+          this.vuMasterL.update(mLevels.left);
+          this.vuMasterR.update(mLevels.right);
 
-        this._updateDeckReadouts('A', this.engine.deckA, this.engine.deckB);
-        this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
-        this._updatePhaseMeter();
+          this._updateDeckReadouts('A', this.engine.deckA, this.engine.deckB);
+          this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
+          this._updatePhaseMeter();
 
-        if (this.engine.isRecording) {
-          const elapsedSec = (nowMs - this.recStartTime) / 1000;
-          this._setText(this._dom.recLabel, this._formatMinSec(elapsedSec));
+          if (this.engine.isRecording) {
+            const elapsedSec = (nowMs - this.recStartTime) / 1000;
+            this._setText(this._dom.recLabel, this._formatMinSec(elapsedSec));
+          }
+        }
+
+        // Harmonic Reference Key (only call library update when active key string actually changes)
+        const dA = this.engine.deckA;
+        const dB = this.engine.deckB;
+        let refKey = null;
+        if (dA.isPlaying && !dB.isPlaying) refKey = dA.trackMeta?.key || null;
+        else if (dB.isPlaying && !dA.isPlaying) refKey = dB.trackMeta?.key || null;
+        else if (dA.isPlaying && dB.isPlaying) refKey = (this.engine.crossfader <= 0 ? dA.trackMeta?.key : dB.trackMeta?.key) || null;
+        else refKey = dA.trackMeta?.key || dB.trackMeta?.key || null;
+
+        if (refKey !== this._lastRefKey) {
+          this._lastRefKey = refKey;
+          this.library.setHarmonicReferenceKey(refKey);
+        }
+
+        // Setlist History, Auto-Mix & Hardware MIDI LEDs
+        this._tickSetlist(dtSec);
+        this._tickAutoMix();
+        this._syncMidiLeds(nowMs);
+      } catch (err) {
+        const nowErr = performance.now();
+        if (nowErr - this._lastLoopErrMs > 5000) {
+          this._lastLoopErrMs = nowErr;
+          console.error('[MixDeck loop guard]', err);
         }
       }
-
-      // Harmonic Reference Key (Camelot Wheel live highlighting)
-      const dA = this.engine.deckA;
-      const dB = this.engine.deckB;
-      let refKey = null;
-      if (dA.isPlaying && !dB.isPlaying) refKey = dA.trackMeta?.key;
-      else if (dB.isPlaying && !dA.isPlaying) refKey = dB.trackMeta?.key;
-      else if (dA.isPlaying && dB.isPlaying) refKey = this.engine.crossfader <= 0 ? dA.trackMeta?.key : dB.trackMeta?.key;
-      else refKey = dA.trackMeta?.key || dB.trackMeta?.key;
-      this.library.setHarmonicReferenceKey(refKey);
-
-      // Setlist History, Auto-Mix & Hardware MIDI LEDs
-      this._tickSetlist(dtSec);
-      this._tickAutoMix();
-      this._syncMidiLeds();
 
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
 }
+
+window.addEventListener('unhandledrejection', (e) => {
+  console.warn('[MixDeck promise]', e.reason);
+});
 
 window.addEventListener('DOMContentLoaded', () => {
   window.mixDeck = new MixDeckApp();

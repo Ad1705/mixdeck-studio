@@ -25,6 +25,8 @@ export const MIDI_ACTIONS = [
   { id: 'deckA.jog.turn', group: 'A', cat: 'Jog Wheel & Tempo', type: 'jog', label: 'Rotation Jog Wheel A' },
   { id: 'deckA.pitch', group: 'A', cat: 'Jog Wheel & Tempo', type: 'cc', label: 'Pitch Fader (Tempo) A' },
   { id: 'deckA.pitch.reset', group: 'A', cat: 'Jog Wheel & Tempo', type: 'button', label: 'Reset Pitch 0% A' },
+  { id: 'deckA.bend.minus', group: 'A', cat: 'Jog Wheel & Tempo', type: 'button', hold: true, label: 'Pitch Bend − A' },
+  { id: 'deckA.bend.plus', group: 'A', cat: 'Jog Wheel & Tempo', type: 'button', hold: true, label: 'Pitch Bend + A' },
   { id: 'deckA.vinyl', group: 'A', cat: 'Modes Plateau', type: 'button', label: 'Mode Vinyle ON/OFF A' },
   { id: 'deckA.slip', group: 'A', cat: 'Modes Plateau', type: 'button', label: 'Slip Mode A', led: true },
   { id: 'deckA.quantize', group: 'A', cat: 'Modes Plateau', type: 'button', label: 'Quantize (Q) A', led: true },
@@ -70,6 +72,8 @@ export const MIDI_ACTIONS = [
   { id: 'deckB.jog.turn', group: 'B', cat: 'Jog Wheel & Tempo', type: 'jog', label: 'Rotation Jog Wheel B' },
   { id: 'deckB.pitch', group: 'B', cat: 'Jog Wheel & Tempo', type: 'cc', label: 'Pitch Fader (Tempo) B' },
   { id: 'deckB.pitch.reset', group: 'B', cat: 'Jog Wheel & Tempo', type: 'button', label: 'Reset Pitch 0% B' },
+  { id: 'deckB.bend.minus', group: 'B', cat: 'Jog Wheel & Tempo', type: 'button', hold: true, label: 'Pitch Bend − B' },
+  { id: 'deckB.bend.plus', group: 'B', cat: 'Jog Wheel & Tempo', type: 'button', hold: true, label: 'Pitch Bend + B' },
   { id: 'deckB.vinyl', group: 'B', cat: 'Modes Plateau', type: 'button', label: 'Mode Vinyle ON/OFF B' },
   { id: 'deckB.slip', group: 'B', cat: 'Modes Plateau', type: 'button', label: 'Slip Mode B', led: true },
   { id: 'deckB.quantize', group: 'B', cat: 'Modes Plateau', type: 'button', label: 'Quantize (Q) B', led: true },
@@ -173,6 +177,57 @@ function buildPioneerPreset(isDdj200 = false) {
   return m;
 }
 
+/**
+ * Construit le mapping USB-MIDI officiel pour la Numark Mixtrack 3 / Mixtrack Pro 3 (Serato).
+ * - Deck A : Ch 1 (0) transport/mixer/jog + Ch 5 (4) Performance Pads
+ * - Deck B : Ch 2 (1) transport/mixer/jog + Ch 6 (5) Performance Pads
+ * - Jog Wheel : encodage relatif complément à 2 (twos : 1..63 = +, 127..65 = -)
+ * - Pitch Fader 100mm : 14-bit CC 0x09 (MSB) + 0x29 (LSB)
+ */
+function buildNumarkMixtrack3Preset() {
+  const m = {};
+  const addDeck = (prefix, ch, padCh) => {
+    m[`${prefix}.play`] = { kind: 'note', ch, num: 0x00 };
+    m[`${prefix}.cue`] = { kind: 'note', ch, num: 0x01 };
+    m[`${prefix}.sync`] = { kind: 'note', ch, num: 0x02 };
+    m[`${prefix}.bend.minus`] = { kind: 'note', ch, num: 0x03 };
+    m[`${prefix}.bend.plus`] = { kind: 'note', ch, num: 0x04 };
+    m[`${prefix}.jog.touch`] = { kind: 'note', ch, num: 0x06 };
+    m[`${prefix}.vinyl`] = { kind: 'note', ch, num: 0x07 };
+    m[`${prefix}.pfl`] = { kind: 'note', ch, num: 0x1b };
+
+    m[`${prefix}.jog.turn`] = { kind: 'cc', ch, num: 0x06, jogMode: 'twos' };
+    m[`${prefix}.pitch`] = { kind: 'cc', ch, num: 0x09, lsb: 0x29 };
+    m[`${prefix}.eq.high`] = { kind: 'cc', ch, num: 0x17 };
+    m[`${prefix}.eq.mid`] = { kind: 'cc', ch, num: 0x18 };
+    m[`${prefix}.eq.low`] = { kind: 'cc', ch, num: 0x19 };
+    m[`${prefix}.filter`] = { kind: 'cc', ch, num: 0x1a };
+    m[`${prefix}.fader`] = { kind: 'cc', ch, num: 0x1c };
+
+    // 8 Performance Pads (Hot Cues 1..8 sur Mixtrack 3 / Pro 3)
+    for (let i = 0; i < 8; i++) {
+      m[`${prefix}.hotcue.${i}`] = { kind: 'note', ch: padCh, num: 0x14 + i };
+    }
+    // Loop section (Shift / Loop pads)
+    m[`${prefix}.loop.in`] = { kind: 'note', ch: padCh, num: 0x20 };
+    m[`${prefix}.loop.out`] = { kind: 'note', ch: padCh, num: 0x21 };
+    m[`${prefix}.loop.exit`] = { kind: 'note', ch: padCh, num: 0x22 };
+    m[`${prefix}.loop.4`] = { kind: 'note', ch: padCh, num: 0x23 };
+  };
+
+  addDeck('deckA', 0, 4);
+  addDeck('deckB', 1, 5);
+
+  // Global Mixer & Beat FX (Ch 1 & Ch 9)
+  m['mixer.crossfader'] = { kind: 'cc', ch: 0, num: 0x08 };
+  m['mixer.master'] = { kind: 'cc', ch: 0, num: 0x0a };
+  m['mixer.cueMix'] = { kind: 'cc', ch: 0, num: 0x0b };
+  m['mixer.cueVol'] = { kind: 'cc', ch: 0, num: 0x0c };
+  m['mixer.fx.toggle'] = { kind: 'note', ch: 8, num: 0x00 };
+  m['mixer.fx.level'] = { kind: 'cc', ch: 8, num: 0x08 };
+  return m;
+}
+
 export const MIDI_PRESETS = {
   pioneer_ddj_flx4: {
     name: 'Pioneer DDJ-FLX4 / DDJ-400 / DDJ-1000',
@@ -181,6 +236,10 @@ export const MIDI_PRESETS = {
   pioneer_ddj_200: {
     name: 'Pioneer DDJ-200',
     map: buildPioneerPreset(true),
+  },
+  numark_mixtrack_3: {
+    name: 'Numark Mixtrack 3 / Pro 3 (Serato)',
+    map: buildNumarkMixtrack3Preset(),
   },
   custom: {
     name: 'Générique / Vide (MIDI Learn 1 clic)',
@@ -368,8 +427,9 @@ export class MidiManager {
 
   _maybeAutoSelectPreset(deviceName) {
     const name = String(deviceName || '').toUpperCase();
-    // Only auto-switch if user is currently on default untouched preset
-    if (name.includes('DDJ-200') && this.presetId !== 'pioneer_ddj_200') {
+    if ((name.includes('MIXTRACK') || name.includes('NUMARK')) && this.presetId !== 'numark_mixtrack_3') {
+      this.applyPreset('numark_mixtrack_3', false);
+    } else if (name.includes('DDJ-200') && this.presetId !== 'pioneer_ddj_200') {
       this.applyPreset('pioneer_ddj_200', false);
     } else if ((name.includes('DDJ-FLX4') || name.includes('DDJ-400') || name.includes('DDJ-1000')) && this.presetId !== 'pioneer_ddj_flx4') {
       this.applyPreset('pioneer_ddj_flx4', false);
@@ -507,8 +567,14 @@ export class MidiManager {
       if (!act) return;
 
       if (act.type === 'jog') {
-        // Pioneer 64-centered relative CC: >64 clockwise, <64 counter-clockwise
-        const delta = d2 - 64;
+        const bind = this.mappings[actionId];
+        // Support both Numark Two's Complement (1..63 = +, 127..65 = -) and Pioneer 64-centered (>64 = +, <64 = -)
+        let delta;
+        if (bind && bind.jogMode === 'twos') {
+          delta = d2 < 64 ? d2 : d2 - 128;
+        } else {
+          delta = d2 - 64;
+        }
         if (delta !== 0) {
           this.callbacks.onJog?.(actionId, delta);
         }

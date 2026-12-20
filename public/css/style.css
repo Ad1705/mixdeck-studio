@@ -99,6 +99,7 @@ html, body {
   font-weight: 800;
   font-size: 14px;
   letter-spacing: 1.2px;
+  white-space: nowrap;
 }
 
 .brand-accent {
@@ -168,6 +169,7 @@ html, body {
   font-weight: 700;
   color: var(--text-muted);
   letter-spacing: 0.8px;
+  white-space: nowrap;
 }
 
 .phase-track {
@@ -2500,7 +2502,84 @@ body.show-key-badges .key-hint-badge {
   height: 232px;
 }
 
-/* --- 3. TRAKTOR KONTROL S4 / DDJ-1000 (Layout miroir Traktor : Stems & Boucles en haut, Pitch en miroir, Transport rectangulaire, Pads 2×4) --- */
+/* --- 3. NUMARK MIXTRACK 3 / MIXTRACK PRO 3 (Serato : Pitch 100mm en miroir, Plateaux métalliques, Transport rectangulaire, 8 Pads 2×4) --- */
+.dj-app[data-deck-model="serato_mix3"] .jump-section,
+.dj-app[data-deck-model="serato_mix3"] .stems-section,
+.dj-app[data-deck-model="serato_mix3"] #a-brake-btn,
+.dj-app[data-deck-model="serato_mix3"] #b-brake-btn,
+.dj-app[data-deck-model="serato_mix3"] #a-rev-btn,
+.dj-app[data-deck-model="serato_mix3"] #b-rev-btn,
+.dj-app[data-deck-model="serato_mix3"] #a-slip-btn,
+.dj-app[data-deck-model="serato_mix3"] #b-slip-btn,
+.dj-app[data-deck-model="serato_mix3"] #btn-split-mono,
+.dj-app[data-deck-model="serato_mix3"] #xf-reverse {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .model-select {
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .deck {
+  background: linear-gradient(180deg, #121622 0%, #090c14 100%);
+  border-color: rgba(148, 163, 184, 0.24);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .deck-a {
+  border-top: 3px solid #38bdf8;
+  box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.28);
+}
+
+.dj-app[data-deck-model="serato_mix3"] .deck-b {
+  border-top: 3px solid #f97316;
+  box-shadow: inset 0 1px 0 rgba(249, 115, 22, 0.28);
+}
+
+.dj-app[data-deck-model="serato_mix3"] .deck-header { order: 1; }
+.dj-app[data-deck-model="serato_mix3"] .overview-wrap { order: 2; }
+.dj-app[data-deck-model="serato_mix3"] .loop-section { order: 3; }
+.dj-app[data-deck-model="serato_mix3"] .deck-body { order: 4; }
+.dj-app[data-deck-model="serato_mix3"] .hotcues-section { order: 5; }
+
+/* Signature 100mm long mirrored Pitch Faders on outer edges */
+.dj-app[data-deck-model="serato_mix3"] .pitch-fader {
+  height: 146px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .jog-container,
+.dj-app[data-deck-model="serato_mix3"] .jog-canvas {
+  width: 204px;
+  height: 204px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .transport-row {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .transport-btn {
+  flex: 1;
+  height: 36px;
+  border-radius: 5px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .sync-btn { order: 1; }
+.dj-app[data-deck-model="serato_mix3"] .cue-btn { order: 2; }
+.dj-app[data-deck-model="serato_mix3"] .play-btn { order: 3; }
+
+.dj-app[data-deck-model="serato_mix3"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .hotcue-pad {
+  height: 32px;
+  border-color: rgba(148, 163, 184, 0.26);
+}
+
+/* --- 4. TRAKTOR KONTROL S4 / DDJ-1000 (Layout miroir Traktor : Stems & Boucles en haut, Pitch en miroir, Transport rectangulaire, Pads 2×4) --- */
 .dj-app[data-deck-model="performance"] .grid-shift-group,
 .dj-app[data-deck-model="performance"] #a-brake-btn,
 .dj-app[data-deck-model="performance"] #b-brake-btn,

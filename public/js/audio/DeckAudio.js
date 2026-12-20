@@ -25,8 +25,10 @@ export class DeckAudio {
     this.isPlaying = false;
     this.source = null;
     this.aiSources = [];
+    this._brakeSources = [];
     this.direction = 1; // 1 = forward, -1 = reverse
     this.reverseHold = false;
+    this._barBeatOut = { bar: 1, beat: 1, phraseBar: 1 };
 
     // Hybrid Stems (Real-time DSP + optional 4-track AI Demucs)
     this.stemEnabled = { vocals: true, drums: true, bass: true, other: true };
@@ -281,11 +283,21 @@ export class DeckAudio {
     this.fxSendGain.connect(fxSendBus);
   }
 
+  _safeTarget(param, value, timeConstant = 0.015) {
+    if (!param || !Number.isFinite(value)) return;
+    try {
+      param.setTargetAtTime(value, this.ctx.currentTime, timeConstant);
+    } catch (_) {}
+  }
+
   /**
    * Charge un nouvel AudioBuffer + métadonnées + analyse sur la platine.
    * Restaure aussi les Hot Cues, Memory Cues et Boucles (ex: depuis Rekordbox).
    */
   loadTrack(audioBuffer, analysis, meta, presetCues = null) {
+    if (!audioBuffer || !Number.isFinite(audioBuffer.duration) || audioBuffer.duration <= 0) {
+      throw new Error('Tampon audio vide ou invalide');
+    }
     this.stopSource();
     this.isPlaying = false;
     this.cuePreviewing = false;
@@ -541,6 +553,17 @@ export class DeckAudio {
   }
 
   stopSource() {
+    if (this._brakeSources && this._brakeSources.length > 0) {
+      const braking = this._brakeSources;
+      this._brakeSources = [];
+      for (const old of braking) {
+        try {
+          old.onended = null;
+          old.stop();
+          old.disconnect();
+        } catch (_) {}
+      }
+    }
     if (this.aiSources && this.aiSources.length > 0) {
       const oldList = this.aiSources;
       this.aiSources = [];
@@ -601,13 +624,16 @@ export class DeckAudio {
       // Short authentic vinyl slowdown (~220ms) across all active sources (single or 4 AI stems)
       const srcs = this._allActiveSources();
       const now = this.ctx.currentTime;
+      this._brakeSources = srcs;
       try {
         for (const s of srcs) {
+          s.onended = null;
           s.playbackRate.cancelScheduledValues(now);
-          s.playbackRate.setValueAtTime(s.playbackRate.value, now);
+          s.playbackRate.setValueAtTime(Math.max(0.05, s.playbackRate.value), now);
           s.playbackRate.exponentialRampToValueAtTime(0.05, now + 0.22);
           s.stop(now + 0.24);
         }
+        this.sourceGain.gain.cancelScheduledValues(now);
         this.sourceGain.gain.setValueAtTime(1.0, now);
         this.sourceGain.gain.linearRampToValueAtTime(0.001, now + 0.23);
       } catch (_) {}
@@ -899,16 +925,22 @@ export class DeckAudio {
   }
 
   /**
-   * Retourne { bar, beat, phrase } pour l'affichage rythmique.
+   * Retourne { bar, beat, phraseBar } (objet réutilisé sans allocation GC à 60fps).
    */
   getBarBeat() {
-    if (!this.baseBpm) return { bar: 1, beat: 1, phraseBar: 1 };
+    const out = this._barBeatOut;
+    if (!this.baseBpm) {
+      out.bar = 1;
+      out.beat = 1;
+      out.phraseBar = 1;
+      return out;
+    }
     const beatSec = 60 / this.baseBpm;
     const totalBeats = Math.max(0, Math.floor((this.getCurrentTime() - this.firstBeat) / beatSec));
-    const beat = (totalBeats % 4) + 1;
-    const bar = Math.floor(totalBeats / 4) + 1;
-    const phraseBar = ((bar - 1) % 8) + 1;
-    return { bar, beat, phraseBar };
+    out.beat = (totalBeats % 4) + 1;
+    out.bar = Math.floor(totalBeats / 4) + 1;
+    out.phraseBar = ((out.bar - 1) % 8) + 1;
+    return out;
   }
 
   halfBpm() {
@@ -1213,12 +1245,14 @@ export class DeckAudio {
   // ==================== MIXER / EQ / FILTER ====================
 
   setTrim(norm0to1) {
+    if (!Number.isFinite(norm0to1)) return;
     // 0..1 maps to 0..2.0 (0.5 = unity 1.0)
-    this.trim = norm0to1 * 2.0;
-    this.trimGain.gain.setTargetAtTime(this.trim, this.ctx.currentTime, 0.015);
+    this.trim = Math.max(0, Math.min(1, norm0to1)) * 2.0;
+    this._safeTarget(this.trimGain.gain, this.trim, 0.015);
   }
 
   setEq(band, valMinus1To1) {
+    if (!Number.isFinite(valMinus1To1)) return;
     this.eqValues[band] = Math.max(-1, Math.min(1, valMinus1To1));
     this._applyEqBand(band);
   }
@@ -1240,7 +1274,7 @@ export class DeckAudio {
     } else {
       db = v * 12; // Musical boost up to +12dB
     }
-    node.gain.setTargetAtTime(db, this.ctx.currentTime, 0.015);
+    this._safeTarget(node.gain, db, 0.015);
   }
 
   /**
@@ -1250,51 +1284,53 @@ export class DeckAudio {
    *  0..+1 = High-Pass Filter (20Hz -> 7200Hz)
    */
   setFilter(valMinus1To1) {
+    if (!Number.isFinite(valMinus1To1)) return;
     const v = Math.max(-1, Math.min(1, valMinus1To1));
     this.filterValue = v;
-    const now = this.ctx.currentTime;
 
     if (Math.abs(v) < 0.03) {
       this.colorFilter.type = 'lowpass';
-      this.colorFilter.frequency.setTargetAtTime(22000, now, 0.02);
-      this.colorFilter.Q.setTargetAtTime(0.7, now, 0.02);
+      this._safeTarget(this.colorFilter.frequency, 22000, 0.02);
+      this._safeTarget(this.colorFilter.Q, 0.7, 0.02);
     } else if (v < 0) {
       const amount = -v; // 0..1
       // Exponential frequency sweep 18000 Hz -> 140 Hz
       const freq = 18000 * Math.pow(140 / 18000, amount);
       this.colorFilter.type = 'lowpass';
-      this.colorFilter.frequency.setTargetAtTime(freq, now, 0.02);
-      this.colorFilter.Q.setTargetAtTime(0.8 + amount * 3.8, now, 0.02);
+      this._safeTarget(this.colorFilter.frequency, freq, 0.02);
+      this._safeTarget(this.colorFilter.Q, 0.8 + amount * 3.8, 0.02);
     } else {
       const amount = v; // 0..1
       // Exponential frequency sweep 28 Hz -> 6800 Hz
       const freq = 28 * Math.pow(6800 / 28, amount);
       this.colorFilter.type = 'highpass';
-      this.colorFilter.frequency.setTargetAtTime(freq, now, 0.02);
-      this.colorFilter.Q.setTargetAtTime(0.8 + amount * 3.8, now, 0.02);
+      this._safeTarget(this.colorFilter.frequency, freq, 0.02);
+      this._safeTarget(this.colorFilter.Q, 0.8 + amount * 3.8, 0.02);
     }
   }
 
   setChannelFader(val0to1) {
+    if (!Number.isFinite(val0to1)) return;
     // Slightly curved audio fader taper for natural club control
     this.channelFader = Math.max(0, Math.min(1, val0to1));
     const gain = Math.pow(this.channelFader, 1.35);
-    this.faderGain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01);
+    this._safeTarget(this.faderGain.gain, gain, 0.01);
   }
 
   setCrossfaderGain(g) {
-    this.crossfaderGainVal = g;
-    this.xfaderGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.008);
+    if (!Number.isFinite(g)) return;
+    this.crossfaderGainVal = Math.max(0, Math.min(1.5, g));
+    this._safeTarget(this.xfaderGain.gain, this.crossfaderGainVal, 0.008);
   }
 
   setPfl(active) {
     this.pflActive = Boolean(active);
-    this.pflGain.gain.setTargetAtTime(this.pflActive ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
+    this._safeTarget(this.pflGain.gain, this.pflActive ? 1.0 : 0.0, 0.015);
   }
 
   setFxSend(active) {
     this.fxSendActive = Boolean(active);
-    this.fxSendGain.gain.setTargetAtTime(this.fxSendActive ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
+    this._safeTarget(this.fxSendGain.gain, this.fxSendActive ? 1.0 : 0.0, 0.015);
   }
 
   /**

@@ -142,6 +142,40 @@ export const DECK_TUTORIALS = [
     ],
   },
   {
+    id: 'tut-serato-mix3',
+    model: 'serato_mix3',
+    badge: '💿 Serato Mixtrack 3',
+    title: 'Numark Mixtrack 3 / Pro 3 & Workflow Serato',
+    duration: '4 min',
+    summary: 'Maîtrisez les longs Pitch Faders 100mm, les 8 Pads Performance (2×4), le Filtre, les FX et l\'export .crate Serato.',
+    steps: [
+      {
+        title: '1. Les Pitch Faders 100mm en miroir',
+        selector: '#deck-a .pitch-column',
+        text: 'La signature de la Numark Mixtrack 3 / Pro 3 : de très longs Pitch Faders de 100 mm placés sur les bords extérieurs (à gauche sur A, à droite sur B) pour un calage manuel chirurgical du tempo à ±0.02 %.',
+        tip: 'Utilisez les boutons −BEND / +BEND sous le fader (ou la bordure métallique du plateau) pour rattraper un léger décalage.',
+      },
+      {
+        title: '2. Les 8 Performance Pads en grille 2×4',
+        selector: '#a-hotcues',
+        text: 'Exactement comme sur la Mixtrack Pro 3 sous Serato DJ, vos 8 pads caoutchoutés sont disposés en 2 rangées de 4 sous le plateau : posez vos repères Intro, Drop, Break et Outro pour déclencher vos transitions au doigt.',
+        tip: 'En branchant votre vraie Mixtrack 3 en USB (bouton 🎹 MIDI), les 8 pads s\'allument automatiquement !',
+      },
+      {
+        title: '3. Transport Serato (SYNC / CUE / PLAY) & Boucles',
+        selector: '#deck-a .transport-row',
+        text: 'La barre de transport rectangulaire regroupe SYNC, CUE et PLAY juste sous le plateau, tandis que les boucles automatiques (1–8 temps) et manuelles (IN/OUT) restent accessibles au-dessus du Jog Wheel.',
+        tip: 'Activez une boucle 4 temps sur l\'outro pendant que vous préparez la piste B.',
+      },
+      {
+        title: '4. Filtre dédié, Beat FX & Sampler',
+        selector: '.fx-rack',
+        text: 'Combinez le potentiomètre FILTER par voie avec le rack Beat FX (Echo, Reverb, Flanger) et les 4 pads Sampler pour dynamiser vos transitions exactement comme sur Serato DJ.',
+        tip: 'Pensez à exporter vos sets au format binaire natif Serato (.crate + .m3u8) via 📦 Exporter !',
+      },
+    ],
+  },
+  {
     id: 'tut-pro',
     model: 'pro',
     badge: '⚡ Pioneer CDJ-3000 + DJM-900',

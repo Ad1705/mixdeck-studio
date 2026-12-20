@@ -19,10 +19,11 @@
         <div class="model-switcher" title="Choisir le modèle de platine célèbre à reproduire (sans couper la musique)">
           <label for="deck-model-select" class="model-label">PLATINE</label>
           <select id="deck-model-select" class="model-select">
-            <option value="minimal">🎛️ Pioneer DDJ-200 (Minimal)</option>
+            <option value="minimal">🎛️ Pioneer DDJ-200</option>
             <option value="club" selected>🎧 Pioneer DDJ-FLX4 / 400</option>
+            <option value="serato_mix3">💿 Mixtrack 3 (Serato)</option>
             <option value="performance">🔥 Traktor S4 / DDJ-1000</option>
-            <option value="pro">⚡ Pioneer CDJ-3000 + DJM-900</option>
+            <option value="pro">⚡ CDJ-3000 + DJM-900</option>
           </select>
         </div>
       </div>
@@ -610,8 +611,8 @@
                 <span>Collection Native Instruments (<code>collection.nml</code> v19 + Hot Cues <code>CUE_V2</code> + <code>Tracks/</code>)</span>
               </button>
               <button class="export-target-card" data-target="serato_denon">
-                <strong>💿 Serato DJ / Denon Prime (Engine DJ)</strong>
-                <span>Playlist universelle <code>playlist.m3u8</code> + <code>rekordbox.xml</code> + <code>Tracks/</code></span>
+                <strong>💿 Serato DJ (Mixtrack 3) / Denon Prime</strong>
+                <span>Crate natif binaire <code>_Serato_/Subcrates/*.crate</code> + <code>playlist.m3u8</code> + <code>Tracks/</code></span>
               </button>
               <button class="export-target-card" data-target="virtualdj">
                 <strong>🎚️ VirtualDJ / Hercules / Numark</strong>
@@ -680,13 +681,14 @@
         <div class="modal-body academy-modal-body">
           <div class="academy-toolbar">
             <div class="keys-tabs">
-              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (4 platines)</button>
+              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (5 platines)</button>
               <button class="keys-tab-btn academy-tab-btn" data-tab="exercises">🎯 Exercices pratiques (8 défis)</button>
             </div>
             <div class="academy-model-filters">
               <button class="lib-filter-btn academy-model-pill active" data-model="all">Toutes</button>
               <button class="lib-filter-btn academy-model-pill" data-model="minimal">🎛️ DDJ-200</button>
               <button class="lib-filter-btn academy-model-pill" data-model="club">🎧 DDJ-FLX4</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="serato_mix3">💿 Mixtrack 3</button>
               <button class="lib-filter-btn academy-model-pill" data-model="performance">🔥 Traktor S4</button>
               <button class="lib-filter-btn academy-model-pill" data-model="pro">⚡ CDJ-3000</button>
             </div>
@@ -870,6 +872,7 @@
               <select id="midi-preset-select" class="fx-select" title="Choisir un préréglage de contrôleur USB-MIDI">
                 <option value="pioneer_ddj_flx4">Profil : Pioneer DDJ-FLX4 / 400 / 1000</option>
                 <option value="pioneer_ddj_200">Profil : Pioneer DDJ-200</option>
+                <option value="numark_mixtrack_3">Profil : Numark Mixtrack 3 / Pro 3 (Serato)</option>
                 <option value="custom">Profil : Générique / Vide (MIDI Learn)</option>
               </select>
               <label class="keys-badge-toggle" title="Inverser le sens du Pitch Fader si + est en haut sur votre contrôleur">

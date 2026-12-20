@@ -26,6 +26,8 @@ export class LibraryUI {
     this.referenceKey = null; // Camelot key of currently active playing deck
     this.selectedPlaylistId = 'all';
     this.loadedOnDeck = { A: null, B: null };
+    this._renderLimit = 250;
+    this._searchDebounce = null;
 
     this._initDemoTracks();
     this._setupUI();
@@ -441,8 +443,13 @@ export class LibraryUI {
 
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
-        this.filterText = e.target.value.trim().toLowerCase();
-        this.renderList();
+        const q = e.target.value.trim().toLowerCase();
+        clearTimeout(this._searchDebounce);
+        this._searchDebounce = setTimeout(() => {
+          this.filterText = q;
+          this._renderLimit = 250;
+          this.renderList();
+        }, 110);
       });
     }
 
@@ -523,9 +530,12 @@ export class LibraryUI {
         if (!CamelotHelper.isCompatible(this.referenceKey, t.key)) return false;
       }
       if (this.filterText) {
-        const cam = CamelotHelper.toCamelot(t.key) || '';
-        const hay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''} ${cam}`.toLowerCase();
-        if (!hay.includes(this.filterText)) return false;
+        if (!t._searchHay || t._searchKeySig !== `${t.title}|${t.bpm}|${t.key}`) {
+          const cam = CamelotHelper.toCamelot(t.key) || '';
+          t._searchHay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''} ${cam}`.toLowerCase();
+          t._searchKeySig = `${t.title}|${t.bpm}|${t.key}`;
+        }
+        if (!t._searchHay.includes(this.filterText)) return false;
       }
       return true;
     });
@@ -548,7 +558,10 @@ export class LibraryUI {
     }
 
     this.tbody.innerHTML = '';
-    for (const track of filtered) {
+    const frag = document.createDocumentFragment();
+    const visibleTracks = filtered.slice(0, this._renderLimit);
+
+    for (const track of visibleTracks) {
       const tr = document.createElement('tr');
       tr.draggable = true;
       const isA = this.loadedOnDeck.A === track.id;
@@ -617,8 +630,21 @@ export class LibraryUI {
         e.dataTransfer.setData('application/x-mixdeck-track', track.id);
       });
 
-      this.tbody.appendChild(tr);
+      frag.appendChild(tr);
     }
+
+    if (filtered.length > visibleTracks.length) {
+      const moreTr = document.createElement('tr');
+      const rem = filtered.length - visibleTracks.length;
+      moreTr.innerHTML = `<td colspan="6" class="lib-empty"><button class="micro-btn" id="btn-lib-show-more">Afficher plus (+${Math.min(250, rem)} sur ${rem} restantes)</button></td>`;
+      moreTr.querySelector('#btn-lib-show-more').addEventListener('click', () => {
+        this._renderLimit += 250;
+        this.renderList();
+      });
+      frag.appendChild(moreTr);
+    }
+
+    this.tbody.appendChild(frag);
   }
 
   getTrackById(id) {

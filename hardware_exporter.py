@@ -249,6 +249,27 @@ def generate_m3u8(tracks_data: List[Dict[str, Any]], playlist_name: str = "MixDe
     return "\n".join(lines) + "\n"
 
 
+def generate_serato_crate(tracks_data: List[Dict[str, Any]]) -> bytes:
+    """
+    Génère un fichier binaire officiel Serato DJ (.crate) compatible Serato DJ Lite / Pro
+    (Numark Mixtrack 3 / Pro 3, Pioneer DDJ-SB/FLX, Rane, Denon...) :
+    Format binaire big-endian : 'vrsn' (UTF-16-BE) + blocs 'otrk' -> 'ptrk' (UTF-16-BE).
+    """
+    out = bytearray()
+    vrsn_payload = "1.0/Serato ScratchLive Crate".encode("utf-16-be")
+    out.extend(b"vrsn" + struct.pack(">I", len(vrsn_payload)) + vrsn_payload)
+
+    for idx, t in enumerate(tracks_data, start=1):
+        title = str(t.get("title") or f"Track {idx}")
+        rel = str(t.get("export_rel_path") or t.get("filename") or f"Tracks/{sanitize_fat32_name(title)}.wav")
+        rel_clean = rel.replace("\\", "/").lstrip("/")
+        ptrk_payload = rel_clean.encode("utf-16-be")
+        ptrk_box = b"ptrk" + struct.pack(">I", len(ptrk_payload)) + ptrk_payload
+        out.extend(b"otrk" + struct.pack(">I", len(ptrk_box)) + ptrk_box)
+
+    return bytes(out)
+
+
 # ==============================================================================
 # 4. GÉNÉRATEUR PIONEER CDJ USB BINAIRE (export.pdb + ANLZ0000.DAT & .EXT)
 # ==============================================================================
@@ -523,13 +544,14 @@ HARDWARE_PROFILES = {
         ),
     },
     "serato_denon": {
-        "name": "Serato DJ / Denon Prime Engine DJ (.m3u8)",
+        "name": "Serato DJ (Mixtrack 3) / Denon Prime (.crate + .m3u8)",
         "audio_folder": "Tracks",
         "readme": (
-            "PACK SERATO DJ / DENON ENGINE DJ (généré par MixDeck Studio)\n"
-            "============================================================\n"
-            "1. Copiez le dossier Tracks/ et playlist.m3u8 sur votre PC ou clé USB.\n"
-            "2. Glissez playlist.m3u8 dans Serato DJ (onglet Crates) ou dans Engine DJ (Denon Prime / SC6000).\n"
+            "PACK SERATO DJ (NUMARK MIXTRACK 3) / DENON ENGINE DJ (généré par MixDeck Studio)\n"
+            "=================================================================================\n"
+            "1. Copiez les dossiers _Serato_/ et Tracks/ (ainsi que playlist.m3u8) à la racine de votre clé USB.\n"
+            "2. Serato DJ Lite / Pro reconnaît automatiquement le crate binaire dans _Serato_/Subcrates/ !\n"
+            "3. Vous pouvez aussi glisser playlist.m3u8 dans Serato DJ ou dans Engine DJ (Denon Prime / SC6000).\n"
         ),
     },
     "virtualdj": {
@@ -613,6 +635,8 @@ def build_hardware_export_files(
         out_files["virtualdj_database.xml"] = generate_virtualdj_xml(normalized_tracks).encode("utf-8")
         out_files["playlist.m3u8"] = generate_m3u8(normalized_tracks, playlist_name).encode("utf-8")
     else:  # serato_denon
+        crate_safe = sanitize_fat32_name(playlist_name, max_len=48)
+        out_files[f"_Serato_/Subcrates/{crate_safe}.crate"] = generate_serato_crate(normalized_tracks)
         out_files["playlist.m3u8"] = generate_m3u8(normalized_tracks, playlist_name).encode("utf-8")
         out_files["rekordbox.xml"] = generate_rekordbox_xml(normalized_tracks).encode("utf-8")
 

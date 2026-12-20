@@ -163,9 +163,14 @@ export class WaveformRenderer {
     const b = this.deckB;
     const tA = a.buffer ? Math.round(a.getCurrentTime() * 120) : -1;
     const tB = b.buffer ? Math.round(b.getCurrentTime() * 120) : -1;
-    const hcA = a.hotCues.map((c) => (c ? Math.round(c.time * 10) : '')).join(',');
-    const hcB = b.hotCues.map((c) => (c ? Math.round(c.time * 10) : '')).join(',');
-    return `${blindMode}|${this.visibleSeconds.toFixed(2)}|${tA}|${a.firstBeat}|${a.loopActive}:${a.loopStart}:${a.loopEnd}|${a.cuePoint}|${hcA}|${a.isSlipRunning()}|${tB}|${b.firstBeat}|${b.loopActive}:${b.loopStart}:${b.loopEnd}|${b.cuePoint}|${hcB}|${b.isSlipRunning()}`;
+    let hcHash = 0;
+    for (let i = 0; i < 8; i++) {
+      const ca = a.hotCues[i];
+      const cb = b.hotCues[i];
+      if (ca) hcHash = ((hcHash * 31) + ((i + 1) * 10000 + Math.round(ca.time * 10))) | 0;
+      if (cb) hcHash = ((hcHash * 37) + ((i + 9) * 10000 + Math.round(cb.time * 10))) | 0;
+    }
+    return `${blindMode}|${this.visibleSeconds.toFixed(2)}|${tA}|${a.firstBeat}|${a.loopActive}:${a.loopStart}:${a.loopEnd}|${a.cuePoint}|${a.isSlipRunning()}|${tB}|${b.firstBeat}|${b.loopActive}:${b.loopStart}:${b.loopEnd}|${b.cuePoint}|${b.isSlipRunning()}|${hcHash}`;
   }
 
   draw(blindMode = false) {

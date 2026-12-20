@@ -32,9 +32,11 @@ from hardware_exporter import (
     HARDWARE_PROFILES,
     build_hardware_export_files,
     generate_m3u8,
+    generate_serato_crate,
     generate_traktor_nml,
     generate_virtualdj_xml,
     pack_files_to_zip_bytes,
+    sanitize_fat32_name,
     write_files_to_directory,
 )
 from rekordbox_parser import (
@@ -151,7 +153,9 @@ def _save_cue_entry(track_key: str, entry: dict) -> None:
             except Exception:
                 db = {}
         db[track_key] = entry
-        CUES_DB_PATH.write_text(json.dumps(db, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp_path = CUES_DB_PATH.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(db, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp_path, CUES_DB_PATH)
 
 # Ensure proper MIME types on all platforms
 mimetypes.add_type("application/javascript", ".js")
@@ -214,13 +218,19 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def _safe_write(self, data: bytes) -> None:
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def _send_json(self, obj, status=200):
         payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(payload)
+        self._safe_write(payload)
 
     def _read_json_body(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -237,24 +247,63 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         ext = target.suffix.lower()
         try:
             if ext in (".aiff", ".aif", ".aifc"):
-                # Convert AIFF/AIFF-C to standard WAV on the fly (with LRU cache)
+                # Convert AIFF/AIFF-C to standard WAV on the fly (with bounded LRU cache)
                 data = _get_cached_aiff_wav(target)
-                ctype = "audio/wav"
-            else:
-                data = target.read_bytes()
-                ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
-        except Exception as e:
-            self._send_json({"error": f"Erreur lecture/conversion audio : {e}"}, status=500)
-            return
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Accept-Ranges", "bytes")
+                self.end_headers()
+                self._safe_write(data)
+                return
 
-        try:
-            self.send_response(200)
+            file_size = target.stat().st_size
+            ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+            start = 0
+            end = file_size - 1
+            status = 200
+
+            range_hdr = self.headers.get("Range")
+            if range_hdr and range_hdr.startswith("bytes=") and file_size > 0:
+                spec = range_hdr[6:].split(",", 1)[0].strip()
+                parts = spec.split("-", 1)
+                try:
+                    if parts[0]:
+                        start = max(0, int(parts[0]))
+                    if len(parts) > 1 and parts[1]:
+                        end = min(file_size - 1, int(parts[1]))
+                    if start <= end < file_size:
+                        status = 206
+                    else:
+                        start, end = 0, file_size - 1
+                except ValueError:
+                    start, end = 0, file_size - 1
+
+            length = max(0, end - start + 1) if file_size > 0 else 0
+            self.send_response(status)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(length))
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
             self.end_headers()
-            self.wfile.write(data)
+
+            # Stream in 256KB chunks to keep Python RAM flat even on huge WAV/FLAC files
+            with target.open("rb") as fh:
+                if start > 0:
+                    fh.seek(start)
+                remaining = length
+                chunk_size = 262144
+                while remaining > 0:
+                    chunk = fh.read(min(chunk_size, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except Exception as e:
+            self._send_json({"error": f"Erreur lecture/conversion audio : {e}"}, status=500)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -667,8 +716,9 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                     content = generate_virtualdj_xml(tracks).encode("utf-8")
                     fname, ctype = "virtualdj_database.xml", "application/xml; charset=utf-8"
                 elif target == "serato_denon":
-                    content = generate_m3u8(tracks, playlist_name).encode("utf-8")
-                    fname, ctype = "mixdeck-set.m3u8", "audio/x-mpegurl; charset=utf-8"
+                    safe_pl = sanitize_fat32_name(playlist_name, max_len=48)
+                    content = generate_serato_crate(tracks)
+                    fname, ctype = f"{safe_pl}.crate", "application/octet-stream"
                 else:
                     content = generate_rekordbox_xml(tracks).encode("utf-8")
                     fname, ctype = "rekordbox.xml", "application/xml; charset=utf-8"
@@ -772,6 +822,7 @@ if (window.opener) {{
 class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
+    request_queue_size = 64
 
 
 def main():

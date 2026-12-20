@@ -51,6 +51,13 @@ export class AudioEngine {
     this.analyserR.fftSize = 512;
     this._vuL = new Float32Array(512);
     this._vuR = new Float32Array(512);
+    this._masterMeterOut = { left: 0, right: 0 };
+    this._hasUserUnlocked = false;
+    this.ctx.onstatechange = () => {
+      if (this._hasUserUnlocked && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    };
     this.limiter.connect(this.splitter);
     this.splitter.connect(this.analyserL, 0);
     this.splitter.connect(this.analyserR, 1);
@@ -94,9 +101,19 @@ export class AudioEngine {
   }
 
   async resume() {
-    if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+    this._hasUserUnlocked = true;
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      try {
+        await this.ctx.resume();
+      } catch (_) {}
     }
+  }
+
+  _safeTarget(param, value, timeConstant = 0.015) {
+    if (!param || !Number.isFinite(value)) return;
+    try {
+      param.setTargetAtTime(value, this.ctx.currentTime, timeConstant);
+    } catch (_) {}
   }
 
   _buildMonitoringGraph() {
@@ -188,11 +205,13 @@ export class AudioEngine {
   // ==================== CROSSFADER & MASTER ====================
 
   setMasterVolume(val0to1) {
+    if (!Number.isFinite(val0to1)) return;
     const g = Math.pow(Math.max(0, Math.min(1, val0to1)), 1.25);
-    this.masterVolumeGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
+    this._safeTarget(this.masterVolumeGain.gain, g, 0.015);
   }
 
   setCrossfader(valMinus1To1) {
+    if (!Number.isFinite(valMinus1To1)) return;
     this.crossfader = Math.max(-1, Math.min(1, valMinus1To1));
     this._applyCrossfader();
   }
@@ -410,6 +429,12 @@ export class AudioEngine {
   // ==================== METERS & RECORDING ====================
 
   getMasterMeterLevels() {
+    const out = this._masterMeterOut;
+    if (!this.deckA.isPlaying && !this.deckB.isPlaying && !this.fxState.enabled) {
+      out.left = 0;
+      out.right = 0;
+      return out;
+    }
     this.analyserL.getFloatTimeDomainData(this._vuL);
     this.analyserR.getFloatTimeDomainData(this._vuR);
     let peakL = 0;
@@ -420,10 +445,9 @@ export class AudioEngine {
       if (l > peakL) peakL = l;
       if (r > peakR) peakR = r;
     }
-    return {
-      left: Math.min(1.2, peakL * 1.15),
-      right: Math.min(1.2, peakR * 1.15),
-    };
+    out.left = Math.min(1.2, peakL * 1.15);
+    out.right = Math.min(1.2, peakR * 1.15);
+    return out;
   }
 
   startRecording() {
