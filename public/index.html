@@ -33,8 +33,11 @@
         <button id="btn-record" class="top-btn rec-btn" title="Enregistrer votre mix Master en audio">
           <span class="rec-dot"></span> <span id="rec-label">REC</span>
         </button>
-        <button id="btn-help" class="top-btn primary-outline" title="Guide de mixage et raccourcis clavier">
-          <span>?</span> Guide &amp; Raccourcis
+        <button id="btn-keybindings" class="top-btn" title="Configurer les raccourcis clavier de chaque bouton (AZERTY par défaut)">
+          <span>⌨️</span> Raccourcis
+        </button>
+        <button id="btn-help" class="top-btn primary-outline" title="Guide d'entraînement au mixage">
+          <span>?</span> Guide
         </button>
       </div>
     </header>
@@ -124,11 +127,11 @@
 
             <!-- Transport Row -->
             <div class="transport-row">
-              <button class="transport-btn cue-btn" id="a-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche D)">CUE</button>
-              <button class="transport-btn play-btn" id="a-play" title="PLAY / PAUSE (Touche F)">
+              <button class="transport-btn cue-btn" id="a-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche S)">CUE</button>
+              <button class="transport-btn play-btn" id="a-play" title="PLAY / PAUSE (Touche Q)">
                 <span class="play-icon">▶</span>
               </button>
-              <button class="transport-btn sync-btn" id="a-sync" title="Synchronise le BPM et la phase sur la Platine B (Touche S)">SYNC</button>
+              <button class="transport-btn sync-btn" id="a-sync" title="Synchronise le BPM et la phase sur la Platine B (Touche D)">SYNC</button>
             </div>
           </div>
         </div>
@@ -200,7 +203,7 @@
               <button class="fx-beat-btn" data-beats="2">2</button>
             </div>
             <div id="knob-fx-level"></div>
-            <button id="btn-fx-on" class="fx-on-btn" title="Activer / Couper l'effet (Touche E)">ON</button>
+            <button id="btn-fx-on" class="fx-on-btn" title="Activer / Couper l'effet (Touche Espace)">ON</button>
           </div>
         </div>
 
@@ -447,11 +450,12 @@
           <div class="lib-filters">
             <button class="lib-filter-btn active" data-filter="all">Tout</button>
             <button class="lib-filter-btn" data-filter="demo">Studio (6)</button>
-            <button class="lib-filter-btn" data-filter="usb_rb">USB / Rekordbox</button>
+            <button class="lib-filter-btn" data-filter="audius">Audius</button>
+            <button class="lib-filter-btn" data-filter="usb_rb">USB / RB</button>
             <button class="lib-filter-btn" data-filter="soundcloud">SoundCloud</button>
             <button class="lib-filter-btn" data-filter="local">Locaux</button>
           </div>
-          <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox, SoundCloud ou dossier USB">
+          <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox, Audius, SoundCloud ou dossier USB">
             <option value="all">Toutes les playlists</option>
           </select>
         </div>
@@ -460,8 +464,9 @@
           <input type="file" id="library-file-input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aiff,.aif,.aifc" multiple hidden />
           <input type="file" id="library-folder-input" webkitdirectory directory multiple hidden />
           <input type="file" id="rekordbox-xml-input" accept=".xml,application/xml,text/xml" hidden />
-          <button id="btn-soundcloud" class="sc-open-btn" title="Connecter SoundCloud (API officielle OAuth 2.1) pour mixer des pistes en streaming sans les télécharger">☁️ SoundCloud</button>
-          <button id="btn-usb-rekordbox" class="usb-rb-btn" title="Ouvrir une clé USB, une bibliothèque Rekordbox (CDJ / Plus) ou importer/exporter rekordbox.xml">🔌 USB / Rekordbox</button>
+          <button id="btn-audius" class="audius-open-btn" title="Streaming gratuit Audius (sans compte ni clé API) : tendances, recherche et liens audius.co">🎵 Audius</button>
+          <button id="btn-soundcloud" class="sc-open-btn" title="Connecter SoundCloud (API officielle OAuth 2.1 — nécessite un compte Artist Pro)">☁️ SC</button>
+          <button id="btn-usb-rekordbox" class="usb-rb-btn" title="Ouvrir une clé USB, une bibliothèque Rekordbox (CDJ / Plus) ou importer/exporter rekordbox.xml">🔌 USB / RB</button>
           <button id="btn-import-files" class="import-btn" title="Importer des fichiers audio (MP3, WAV, AIFF, FLAC, M4A, OGG)">+ Fichiers</button>
         </div>
       </div>
@@ -485,6 +490,85 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- ==================== AUDIUS FREE STREAMING MODAL ==================== -->
+    <div id="audius-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>🎵 Audius Streaming — Gratuit, sans compte ni clé API</h2>
+            <span class="sc-conn-badge connected">● Prêt</span>
+          </div>
+          <button id="btn-close-audius" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <div id="audius-status-banner" class="usb-status hidden"></div>
+
+          <!-- Search & Direct URL -->
+          <div class="usb-panel">
+            <div class="usb-path-row">
+              <input type="search" id="audius-search-input" class="usb-path-input" placeholder="Rechercher sur Audius (artiste, house, techno, remix, afro, hip-hop…)" />
+              <button id="btn-audius-search" class="audius-open-btn">Rechercher</button>
+            </div>
+            <div class="usb-path-row">
+              <input type="url" id="audius-url-input" class="usb-path-input" placeholder="Ou coller un lien https://audius.co/artiste/piste-ou-playlist" />
+              <button id="btn-audius-resolve" class="import-btn">Charger le lien</button>
+            </div>
+          </div>
+
+          <!-- Trending Genres + Results -->
+          <div class="usb-panel">
+            <div class="usb-panel-head">
+              <h3>Tendances &amp; Résultats (streaming RAM sans téléchargement)</h3>
+              <div class="audius-genres" id="audius-genres">
+                <button class="lib-filter-btn active" data-genre="Electronic">Electronic</button>
+                <button class="lib-filter-btn" data-genre="House">House</button>
+                <button class="lib-filter-btn" data-genre="Techno">Techno</button>
+                <button class="lib-filter-btn" data-genre="Hip-Hop/Rap">Hip-Hop</button>
+                <button class="lib-filter-btn" data-genre="Drum & Bass">DnB</button>
+                <button class="lib-filter-btn" data-genre="all">Tout</button>
+              </div>
+            </div>
+            <div id="audius-results-list" class="sc-results-list audius-results-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== KEYBINDINGS EDITOR MODAL (AZERTY) ==================== -->
+    <div id="keys-modal" class="modal-backdrop hidden">
+      <div class="modal-card keys-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>⌨️ Réglage des Raccourcis Clavier (AZERTY par défaut)</h2>
+          </div>
+          <button id="btn-close-keys" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body keys-modal-body">
+          <div class="keys-toolbar">
+            <div class="keys-tabs">
+              <button class="keys-tab-btn active" data-tab="A">Platine A</button>
+              <button class="keys-tab-btn" data-tab="B">Platine B</button>
+              <button class="keys-tab-btn" data-tab="MIXER">Mixer &amp; FX</button>
+              <button class="keys-tab-btn" data-tab="ALL">Tout</button>
+            </div>
+            <div class="keys-toolbar-right">
+              <label class="keys-badge-toggle" title="Affiche la touche clavier dans le coin de chaque bouton sur la console DJ">
+                <input type="checkbox" id="toggle-key-badges" />
+                <span>Afficher touches sur les platines</span>
+              </label>
+              <input type="search" id="keys-search" class="lib-search keys-search" placeholder="Filtrer une commande…" />
+              <button id="btn-reset-keys" class="micro-btn" title="Restaurer la configuration AZERTY par défaut">↺ Réinitialiser AZERTY</button>
+            </div>
+          </div>
+          <p class="keys-help-line">
+            Cliquez sur une touche pour la modifier puis appuyez sur la nouvelle touche de votre clavier (<code>Échap</code> pour annuler).
+            Vos réglages sont sauvegardés automatiquement dans le navigateur. Maintenez <code>Shift</code> + Hot Cue pour effacer un repère.
+          </p>
+          <div id="keys-editor-list" class="keys-editor-list"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== SOUNDCLOUD STREAMING MODAL ==================== -->
     <div id="sc-modal" class="modal-backdrop hidden">
@@ -603,7 +687,7 @@
             <div class="guide-col">
               <h3>Réussir votre première transition en 5 étapes</h3>
               <ol class="dj-steps">
-                <li><strong>Lancez la Platine A</strong> (touche <kbd>F</kbd>) avec le fader A monté et le crossfader à gauche ou au centre.</li>
+                <li><strong>Lancez la Platine A</strong> (touche <kbd>Q</kbd>) avec le fader A monté et le crossfader à gauche ou au centre.</li>
                 <li><strong>Préparez la Platine B</strong> : baissez son fader de volume, activez <strong>🎧 CUE B</strong>, et alignez son BPM sur A avec le <em>Pitch Fader</em> (ou cliquez <strong>SYNC</strong> pour débuter).</li>
                 <li><strong>Lancez B sur le 1er temps</strong> d'une phrase de 8 mesures (repères rouges sur la waveform). Utilisez la bordure du Jog Wheel ou <code>±BEND</code> pour caler parfaitement les kicks.</li>
                 <li><strong>L'échange des basses (Bass Swap)</strong> : coupez les graves de B (<code>LOW</code> à gauche ou bouton <code>K</code>), montez progressivement le fader B, puis au début de la mesure suivante, remettez les basses de B à midi tout en coupant celles de A !</li>
@@ -611,23 +695,23 @@
               </ol>
             </div>
             <div class="guide-col">
-              <h3>Raccourcis Clavier (compatibles AZERTY &amp; QWERTY)</h3>
+              <h3>Raccourcis Clavier AZERTY (100 % personnalisables)</h3>
               <table class="shortcut-table">
                 <tbody>
-                  <tr><td><kbd>F</kbd> / <kbd>J</kbd></td><td>Play / Pause (Platine A / B)</td></tr>
-                  <tr><td><kbd>D</kbd> / <kbd>K</kbd></td><td>CUE (maintenir pour pré-écoute A / B)</td></tr>
-                  <tr><td><kbd>S</kbd> / <kbd>L</kbd></td><td>SYNC BPM &amp; Phase (A / B)</td></tr>
-                  <tr><td><kbd>C</kbd> / <kbd>V</kbd></td><td>Pitch Bend − / + Platine A</td></tr>
-                  <tr><td><kbd>B</kbd> / <kbd>N</kbd></td><td>Pitch Bend − / + Platine B</td></tr>
-                  <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Hot Cues 1–4 (Platine A) · <kbd>Shift</kbd>+chiffre efface</td></tr>
-                  <tr><td><kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd></td><td>Hot Cues 1–4 (Platine B) · <kbd>Shift</kbd>+chiffre efface</td></tr>
-                  <tr><td><kbd>R</kbd> / <kbd>U</kbd></td><td>Auto-Loop 4 temps ON/OFF (A / B)</td></tr>
-                  <tr><td><kbd>E</kbd></td><td>Activer / Couper le Beat FX</td></tr>
-                  <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Déplacer le Crossfader vers A / B</td></tr>
-                  <tr><td><kbd>↑</kbd></td><td>Recentrer le Crossfader</td></tr>
+                  <tr><td><kbd>Q</kbd> / <kbd>J</kbd></td><td>Play / Pause (Platine A / B)</td></tr>
+                  <tr><td><kbd>S</kbd> / <kbd>K</kbd></td><td>CUE (maintenir pour pré-écoute A / B)</td></tr>
+                  <tr><td><kbd>D</kbd> / <kbd>L</kbd></td><td>SYNC BPM &amp; Phase (A / B)</td></tr>
+                  <tr><td><kbd>W</kbd> <kbd>X</kbd> / <kbd>B</kbd> <kbd>N</kbd></td><td>Pitch Bend − / + (A / B)</td></tr>
+                  <tr><td><kbd>F</kbd> <kbd>G</kbd> / <kbd>H</kbd> <kbd>M</kbd></td><td>Pitch Tempo − / + (A / B) · <kbd>C</kbd> / <kbd>,</kbd> Reset 0%</td></tr>
+                  <tr><td><kbd>A</kbd> <kbd>Z</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>T</kbd></td><td>Boucles Platine A (Auto 4B, IN, OUT, ÷2, ×2)</td></tr>
+                  <tr><td><kbd>Y</kbd> <kbd>U</kbd> <kbd>I</kbd> <kbd>O</kbd> <kbd>P</kbd></td><td>Boucles Platine B (Auto 4B, IN, OUT, ÷2, ×2)</td></tr>
+                  <tr><td><kbd>1</kbd>–<kbd>4</kbd> &amp; <kbd>F1</kbd>–<kbd>F4</kbd></td><td>Hot Cues 1–8 Platine A · <kbd>Shift</kbd> efface</td></tr>
+                  <tr><td><kbd>7</kbd>–<kbd>0</kbd> &amp; <kbd>Pav1</kbd>–<kbd>4</kbd></td><td>Hot Cues 1–8 Platine B · <kbd>Shift</kbd> efface</td></tr>
+                  <tr><td><kbd>F5</kbd>–<kbd>F8</kbd> / <kbd>F9</kbd>–<kbd>F12</kbd></td><td>Kill LOW / MID / HIGH &amp; CUE Casque (A / B)</td></tr>
+                  <tr><td><kbd>Espace</kbd> · <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd></td><td>Beat FX ON/OFF · Crossfader A / Centre / B</td></tr>
                 </tbody>
               </table>
-              <p class="tip-note"><strong>Astuce potentiomètres :</strong> glissez verticalement sur un bouton rotatif (ou utilisez la molette). <em>Double-clic</em> = retour au centre (0 dB). Maintenez <kbd>Shift</kbd> pour un réglage ultra-précis.</p>
+              <p class="tip-note"><strong>Personnalisation :</strong> cliquez sur <strong>⌨️ Raccourcis</strong> dans la barre du haut pour modifier n'importe quelle touche et afficher les badges clavier directement sur les boutons !</p>
             </div>
           </div>
         </div>

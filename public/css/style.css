@@ -1387,6 +1387,23 @@ html, body {
   color: #ffffff;
 }
 
+.audius-open-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid #cc0fe0;
+  background: rgba(204, 15, 224, 0.22);
+  color: #f3a8ff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.audius-open-btn:hover {
+  background: rgba(204, 15, 224, 0.38);
+  color: #ffffff;
+}
+
 .playlist-select {
   background: var(--bg-inset);
   color: var(--text-primary);
@@ -1459,6 +1476,7 @@ html, body {
 .src-badge.local { background: rgba(0, 230, 118, 0.2); color: var(--green); }
 .src-badge.rb { background: rgba(255, 112, 67, 0.24); color: #ffab91; border: 1px solid rgba(255, 112, 67, 0.45); }
 .src-badge.usb { background: rgba(0, 229, 255, 0.2); color: var(--accent-a); }
+.src-badge.audius { background: rgba(204, 15, 224, 0.26); color: #f3a8ff; border: 1px solid rgba(204, 15, 224, 0.55); }
 .src-badge.sc { background: rgba(255, 85, 0, 0.24); color: #ff9e66; border: 1px solid rgba(255, 85, 0, 0.5); }
 .src-badge.aiff { background: rgba(255, 214, 0, 0.18); color: #ffd740; }
 
@@ -1714,6 +1732,227 @@ html, body {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.audius-genres {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.audius-results-list {
+  max-height: 290px;
+}
+
+/* ==================== KEYBINDINGS EDITOR MODAL & LIVE KEY BADGES ==================== */
+.keys-modal-card {
+  max-width: 900px;
+}
+
+.keys-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.keys-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.keys-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.keys-tab-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: #161d2e;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.keys-tab-btn.active {
+  background: var(--accent-a-dim);
+  border-color: var(--accent-a);
+  color: var(--accent-a);
+}
+
+.keys-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.keys-badge-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.keys-search {
+  width: 170px;
+}
+
+.keys-help-line {
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: rgba(0, 229, 255, 0.07);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+
+.keys-editor-list {
+  max-height: 410px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.keys-cat-block {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+.keys-cat-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--accent-a);
+  margin-bottom: 8px;
+}
+
+.keys-rows-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+
+.key-bind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #131826;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.key-bind-row.capturing {
+  border-color: var(--amber);
+  background: rgba(255, 171, 0, 0.12);
+}
+
+.key-bind-label {
+  font-size: 11px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.key-bind-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.key-cap-btn {
+  min-width: 48px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: #1d2538;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+
+.key-cap-btn:hover {
+  border-color: var(--accent-a);
+  color: var(--accent-a);
+}
+
+.key-cap-btn.empty {
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.key-cap-btn.listening {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #090b10;
+  min-width: 138px;
+}
+
+.key-clear-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.key-clear-btn:hover {
+  background: rgba(255, 59, 92, 0.2);
+  border-color: var(--red);
+  color: #ffffff;
+}
+
+/* Live key shortcut corner badges on DJ console buttons */
+.has-key-badge {
+  position: relative;
+}
+
+.key-hint-badge {
+  display: none;
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  z-index: 5;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #0b1020;
+  border: 1px solid var(--accent-a);
+  color: var(--accent-a);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.1;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+body.show-key-badges .key-hint-badge {
+  display: inline-block;
+}
+
+@media (max-width: 780px) {
+  .keys-rows-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .track-name { font-weight: 700; color: var(--text-primary); }

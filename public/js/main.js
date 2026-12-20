@@ -13,6 +13,7 @@ import { JogWheel } from './ui/JogWheel.js';
 import { WaveformRenderer } from './ui/WaveformRenderer.js';
 import { VUMeter } from './ui/VUMeter.js';
 import { LibraryUI } from './ui/LibraryUI.js';
+import { KeyBindingManager } from './ui/KeyBindingManager.js';
 
 class MixDeckApp {
   constructor() {
@@ -68,6 +69,7 @@ class MixDeckApp {
     );
     this._bindUsbRekordboxModal();
     this._bindSoundCloudModal();
+    this._bindAudiusModal();
 
     // Unlock Web Audio on first user gesture
     const unlock = () => {
@@ -91,7 +93,7 @@ class MixDeckApp {
       const trackB = this.library.getTrackById('demo-bassline-rush');
       if (trackA) await this.loadTrackToDeck(trackA, 'A', { silent: true });
       if (trackB) await this.loadTrackToDeck(trackB, 'B', { silent: true });
-      this.showToast('2 pistes Studio prêtes sur Platines A & B — Appuyez sur PLAY (F / J) !');
+      this.showToast('2 pistes Studio prêtes sur Platines A & B — Appuyez sur PLAY (Q / J) !');
     } catch (err) {
       console.error('Erreur préchargement démo:', err);
     }
@@ -1035,6 +1037,149 @@ class MixDeckApp {
     searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
   }
 
+  // ==================== AUDIUS FREE STREAMING MODAL ====================
+
+  _bindAudiusModal() {
+    const modal = document.getElementById('audius-modal');
+    const openBtn = document.getElementById('btn-audius');
+    const closeBtn = document.getElementById('btn-close-audius');
+    const statusBox = document.getElementById('audius-status-banner');
+    const searchInput = document.getElementById('audius-search-input');
+    const searchBtn = document.getElementById('btn-audius-search');
+    const urlInput = document.getElementById('audius-url-input');
+    const resolveBtn = document.getElementById('btn-audius-resolve');
+    const resultsWrap = document.getElementById('audius-results-list');
+    const genreBtns = document.querySelectorAll('#audius-genres .lib-filter-btn');
+
+    let activeGenre = 'Electronic';
+    let loadedInitial = false;
+
+    const setBanner = (msg, isError = false) => {
+      statusBox.textContent = msg;
+      statusBox.classList.remove('hidden', 'error', 'success');
+      statusBox.classList.add(isError ? 'error' : 'success');
+    };
+
+    const renderResults = (tracks) => {
+      if (!tracks || tracks.length === 0) {
+        resultsWrap.innerHTML = '<div class="usb-empty">Aucune piste trouvée sur Audius.</div>';
+        return;
+      }
+      resultsWrap.innerHTML = '';
+      for (const tr of tracks) {
+        const row = document.createElement('div');
+        row.className = 'sc-result-row';
+        const durTxt = tr.duration ? this._formatMinSec(tr.duration) : '--:--';
+        const bpmTxt = tr.bpm ? `${Number(tr.bpm).toFixed(0)} BPM` : 'BPM auto';
+        const safeTitle = String(tr.title || '').replace(/</g, '&lt;');
+        const safeArtist = String(tr.artist || '').replace(/</g, '&lt;');
+        const safeGenre = String(tr.genre || 'Electronic').replace(/</g, '&lt;');
+
+        row.innerHTML = `
+          <div class="sc-result-info">
+            <div class="sc-result-title">${safeTitle}</div>
+            <div class="sc-result-meta">${safeArtist} · ${safeGenre} · <span class="mono">${bpmTxt}</span> · <span class="mono">${durTxt}</span></div>
+          </div>
+          <div class="sc-result-actions">
+            <button class="btn-load-deck deck-a" data-deck="A">Platine A</button>
+            <button class="btn-load-deck deck-b" data-deck="B">Platine B</button>
+            <button class="micro-btn btn-add-crate" title="Ajouter au Bac à Disques">+ Bac</button>
+          </div>
+        `;
+
+        row.querySelectorAll('.btn-load-deck').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.library.ingestAudiusData({ tracks: [tr], playlists: [] }, false);
+            modal.classList.add('hidden');
+            this.loadTrackToDeck(tr, btn.dataset.deck);
+          });
+        });
+
+        row.querySelector('.btn-add-crate').addEventListener('click', (e) => {
+          this.library.ingestAudiusData({ tracks: [tr], playlists: [] }, true);
+          e.currentTarget.textContent = '✓ Ajouté';
+          e.currentTarget.disabled = true;
+        });
+
+        resultsWrap.appendChild(row);
+      }
+    };
+
+    const loadTrending = async (genre) => {
+      resultsWrap.innerHTML = '<div class="usb-empty">Chargement des tendances Audius…</div>';
+      try {
+        const res = await fetch(`/api/audius/trending?genre=${encodeURIComponent(genre)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur Audius');
+        renderResults(data.tracks || []);
+        statusBox.classList.add('hidden');
+      } catch (err) {
+        resultsWrap.innerHTML = '';
+        setBanner(err.message, true);
+      }
+    };
+
+    openBtn.addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      if (!loadedInitial) {
+        loadedInitial = true;
+        loadTrending(activeGenre);
+      }
+    });
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    genreBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        genreBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeGenre = btn.dataset.genre;
+        loadTrending(activeGenre);
+      });
+    });
+
+    const doSearch = async () => {
+      const q = searchInput.value.trim();
+      if (!q) return loadTrending(activeGenre);
+      setBanner(`Recherche sur Audius : "${q}"…`);
+      try {
+        const res = await fetch(`/api/audius/search?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur recherche Audius');
+        renderResults(data.tracks || []);
+        setBanner(`✓ ${(data.tracks || []).length} piste(s) trouvée(s) sur Audius.`);
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    };
+    searchBtn.addEventListener('click', doSearch);
+    searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+
+    const doResolve = async () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      setBanner('Résolution du lien Audius…');
+      try {
+        const res = await fetch('/api/audius/resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Lien Audius introuvable');
+        const stats = this.library.ingestAudiusData(data, true);
+        renderResults(data.tracks || []);
+        setBanner(`✓ ${stats.totalReturned} piste(s) Audius prête(s) en streaming (sans téléchargement disque) !`);
+      } catch (err) {
+        setBanner(err.message, true);
+      }
+    };
+    resolveBtn.addEventListener('click', doResolve);
+    urlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doResolve(); });
+  }
+
   // ==================== DRAG & DROP ====================
 
   _bindDragAndDrop() {
@@ -1084,92 +1229,166 @@ class MixDeckApp {
     setupDropTarget(document.getElementById('library-section'), null);
   }
 
-  // ==================== KEYBOARD SHORTCUTS ====================
+  // ==================== KEYBOARD SHORTCUTS (AZERTY CUSTOMIZABLE) ====================
 
   _bindKeyboard() {
-    window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
+    const sampleNames = ['airhorn', 'riser', 'subdrop', 'laser'];
+
+    const triggerDeckAction = (deckId, sub, e, isUp) => {
+      const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+      const other = deckId === 'A' ? this.engine.deckB : this.engine.deckA;
+      const jog = deckId === 'A' ? this.jogA : this.jogB;
+      const p = deckId.toLowerCase();
+
+      if (isUp) {
+        if (sub === 'cue') {
+          document.getElementById(`${p}-cue`).classList.remove('active');
+          deck.cueUp();
+        } else if (sub === 'bend.minus') {
+          deck.setNudge(0);
+          document.getElementById(`${p}-nudge-minus`).classList.remove('active');
+        } else if (sub === 'bend.plus') {
+          deck.setNudge(0);
+          document.getElementById(`${p}-nudge-plus`).classList.remove('active');
+        } else if (sub === 'rev') {
+          deck.setReverseHold(false);
+          document.getElementById(`${p}-rev-btn`).classList.remove('active');
+        }
         return;
       }
-      if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
 
-      const k = e.key.toLowerCase();
-      const code = e.code;
-
-      if (k === 'escape') {
-        document.getElementById('help-modal').classList.add('hidden');
-        document.getElementById('usb-modal').classList.add('hidden');
-        document.getElementById('sc-modal').classList.add('hidden');
-        return;
+      // Key down actions
+      if (sub === 'play') {
+        this.engine.resume();
+        deck.togglePlay();
+      } else if (sub === 'cue') {
+        this.engine.resume();
+        document.getElementById(`${p}-cue`).classList.add('active');
+        deck.cueDown();
+      } else if (sub === 'sync') {
+        if (this.blindMode) return;
+        deck.syncTo(other, true);
+        this._syncPitchUI(deckId);
+        this.engine.syncFxTempo();
+      } else if (sub === 'bend.minus') {
+        deck.setNudge(-0.045);
+        document.getElementById(`${p}-nudge-minus`).classList.add('active');
+      } else if (sub === 'bend.plus') {
+        deck.setNudge(0.045);
+        document.getElementById(`${p}-nudge-plus`).classList.add('active');
+      } else if (sub === 'pitch.minus') {
+        deck.setPitchPercent(deck.pitchPercent - 0.25);
+        this._syncPitchUI(deckId);
+        this.engine.syncFxTempo();
+      } else if (sub === 'pitch.plus') {
+        deck.setPitchPercent(deck.pitchPercent + 0.25);
+        this._syncPitchUI(deckId);
+        this.engine.syncFxTempo();
+      } else if (sub === 'pitch.reset') {
+        deck.setPitchPercent(0);
+        this._syncPitchUI(deckId);
+        this.engine.syncFxTempo();
+      } else if (sub === 'rev') {
+        deck.setReverseHold(true);
+        document.getElementById(`${p}-rev-btn`).classList.add('active');
+      } else if (sub === 'vinyl') {
+        const next = !jog.vinylMode;
+        jog.setVinylMode(next);
+        document.getElementById(`${p}-vinyl-btn`).classList.toggle('active', next);
+      } else if (sub === 'brake') {
+        deck.vinylBrake = !deck.vinylBrake;
+        document.getElementById(`${p}-brake-btn`).classList.toggle('active', deck.vinylBrake);
+      } else if (sub === 'tap') {
+        const bpm = deck.tapBpm();
+        if (bpm) this.engine.syncFxTempo();
+      } else if (sub.startsWith('loop.')) {
+        const lcmd = sub.slice(5);
+        if (lcmd === 'in') deck.setLoopIn();
+        else if (lcmd === 'out') deck.setLoopOut();
+        else if (lcmd === 'exit') deck.toggleReloop();
+        else if (lcmd === 'half') deck.halveLoop();
+        else if (lcmd === 'double') deck.doubleLoop();
+        else {
+          const beats = parseFloat(lcmd);
+          if (!Number.isNaN(beats)) deck.setAutoLoop(beats);
+        }
+        this._updateLoopButtonsUI(deckId);
+      } else if (sub.startsWith('hotcue.')) {
+        const idx = parseInt(sub.slice(7), 10);
+        if (e.shiftKey) deck.clearHotCue(idx);
+        else deck.triggerHotCue(idx);
+        this._updateHotCuePadsUI(deckId);
+      } else if (sub.startsWith('kill.')) {
+        const band = sub.slice(5);
+        const next = !deck.eqKills[band];
+        deck.setEqKill(band, next);
+        const btn = document.querySelector(`.kill-btn[data-deck="${deckId}"][data-band="${band}"]`);
+        if (btn) btn.classList.toggle('active', next);
+      } else if (sub === 'pfl') {
+        const next = !deck.pflActive;
+        this.engine.setDeckPfl(deckId, next);
+        document.getElementById(`${p}-pfl`).classList.toggle('active', next);
+      } else if (sub === 'fader.up' || sub === 'fader.down') {
+        const slider = document.getElementById(`${p}-fader`);
+        const delta = sub === 'fader.up' ? 0.06 : -0.06;
+        const next = Math.max(0, Math.min(1, parseFloat(slider.value) + delta));
+        slider.value = next.toFixed(2);
+        deck.setChannelFader(next);
       }
+    };
 
-      // Deck A transport
-      if (k === 'f') { e.preventDefault(); this.engine.resume(); this.engine.deckA.togglePlay(); }
-      else if (k === 'd') { e.preventDefault(); this.engine.resume(); document.getElementById('a-cue').classList.add('active'); this.engine.deckA.cueDown(); }
-      else if (k === 's' && !this.blindMode) { e.preventDefault(); this.engine.deckA.syncTo(this.engine.deckB, true); this._syncPitchUI('A'); }
-      else if (k === 'c') { this.engine.deckA.setNudge(-0.045); document.getElementById('a-nudge-minus').classList.add('active'); }
-      else if (k === 'v') { this.engine.deckA.setNudge(0.045); document.getElementById('a-nudge-plus').classList.add('active'); }
-      else if (k === 'r') { this.engine.deckA.setAutoLoop(4); this._updateLoopButtonsUI('A'); }
-
-      // Deck B transport
-      else if (k === 'j') { e.preventDefault(); this.engine.resume(); this.engine.deckB.togglePlay(); }
-      else if (k === 'k') { e.preventDefault(); this.engine.resume(); document.getElementById('b-cue').classList.add('active'); this.engine.deckB.cueDown(); }
-      else if (k === 'l' && !this.blindMode) { e.preventDefault(); this.engine.deckB.syncTo(this.engine.deckA, true); this._syncPitchUI('B'); }
-      else if (k === 'b') { this.engine.deckB.setNudge(-0.045); document.getElementById('b-nudge-minus').classList.add('active'); }
-      else if (k === 'n') { this.engine.deckB.setNudge(0.045); document.getElementById('b-nudge-plus').classList.add('active'); }
-      else if (k === 'u') { this.engine.deckB.setAutoLoop(4); this._updateLoopButtonsUI('B'); }
-
-      // FX Toggle
-      else if (k === 'e') {
-        const next = !this.engine.fxState.enabled;
-        this.engine.setFxParams({ enabled: next });
-        document.getElementById('btn-fx-on').classList.toggle('active', next);
-      }
-
-      // Crossfader arrows
-      else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        const xf = document.getElementById('crossfader');
-        const next = Math.max(-1, parseFloat(xf.value) - 0.12);
-        xf.value = next;
-        this.engine.setCrossfader(next);
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        const xf = document.getElementById('crossfader');
-        const next = Math.min(1, parseFloat(xf.value) + 0.12);
-        xf.value = next;
-        this.engine.setCrossfader(next);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        const xf = document.getElementById('crossfader');
-        xf.value = 0;
-        this.engine.setCrossfader(0);
-      }
-
-      // Hot Cues using physical Digit keys (works identically on AZERTY & QWERTY!)
-      else if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(code)) {
-        const idx = parseInt(code.slice(-1), 10) - 1;
-        if (e.shiftKey) this.engine.deckA.clearHotCue(idx);
-        else this.engine.deckA.triggerHotCue(idx);
-        this._updateHotCuePadsUI('A');
-      } else if (['Digit7', 'Digit8', 'Digit9', 'Digit0'].includes(code)) {
-        const map = { Digit7: 0, Digit8: 1, Digit9: 2, Digit0: 3 };
-        const idx = map[code];
-        if (e.shiftKey) this.engine.deckB.clearHotCue(idx);
-        else this.engine.deckB.triggerHotCue(idx);
-        this._updateHotCuePadsUI('B');
-      }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      const k = e.key.toLowerCase();
-      if (k === 'd') { document.getElementById('a-cue').classList.remove('active'); this.engine.deckA.cueUp(); }
-      else if (k === 'k') { document.getElementById('b-cue').classList.remove('active'); this.engine.deckB.cueUp(); }
-      else if (k === 'c') { this.engine.deckA.setNudge(0); document.getElementById('a-nudge-minus').classList.remove('active'); }
-      else if (k === 'v') { this.engine.deckA.setNudge(0); document.getElementById('a-nudge-plus').classList.remove('active'); }
-      else if (k === 'b') { this.engine.deckB.setNudge(0); document.getElementById('b-nudge-minus').classList.remove('active'); }
-      else if (k === 'n') { this.engine.deckB.setNudge(0); document.getElementById('b-nudge-plus').classList.remove('active'); }
-    });
+    this.keyManager = new KeyBindingManager(
+      {
+        onDown: (actionId, e) => {
+          if (actionId.startsWith('deckA.')) {
+            triggerDeckAction('A', actionId.slice(6), e, false);
+          } else if (actionId.startsWith('deckB.')) {
+            triggerDeckAction('B', actionId.slice(6), e, false);
+          } else if (actionId === 'mixer.xf.left') {
+            const xf = document.getElementById('crossfader');
+            const next = Math.max(-1, parseFloat(xf.value) - 0.12);
+            xf.value = next;
+            this.engine.setCrossfader(next);
+          } else if (actionId === 'mixer.xf.right') {
+            const xf = document.getElementById('crossfader');
+            const next = Math.min(1, parseFloat(xf.value) + 0.12);
+            xf.value = next;
+            this.engine.setCrossfader(next);
+          } else if (actionId === 'mixer.xf.center') {
+            const xf = document.getElementById('crossfader');
+            xf.value = 0;
+            this.engine.setCrossfader(0);
+          } else if (actionId === 'mixer.fx.toggle') {
+            this.engine.resume();
+            const next = !this.engine.fxState.enabled;
+            this.engine.setFxParams({ enabled: next });
+            document.getElementById('btn-fx-on').classList.toggle('active', next);
+          } else if (actionId === 'mixer.blind') {
+            document.getElementById('btn-blind-mode').click();
+          } else if (actionId.startsWith('sampler.')) {
+            const idx = parseInt(actionId.slice(8), 10);
+            const name = sampleNames[idx];
+            if (name) {
+              this.engine.resume();
+              this.engine.sampler.trigger(name);
+              const pad = document.querySelector(`.sample-pad[data-sample="${name}"]`);
+              if (pad) {
+                pad.classList.add('flash');
+                setTimeout(() => pad.classList.remove('flash'), 160);
+              }
+            }
+          }
+        },
+        onUp: (actionId, e) => {
+          if (actionId.startsWith('deckA.')) {
+            triggerDeckAction('A', actionId.slice(6), e, true);
+          } else if (actionId.startsWith('deckB.')) {
+            triggerDeckAction('B', actionId.slice(6), e, true);
+          }
+        },
+      },
+      (msg) => this.showToast(msg)
+    );
   }
 
   // ==================== 60 FPS RENDER LOOP ====================

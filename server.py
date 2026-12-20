@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Dict
 
 from aiff_converter import aiff_file_to_wav_bytes
+from audius_client import AudiusClient, AudiusError
 from rekordbox_parser import (
     AUDIO_EXTENSIONS,
     detect_usb_mounts,
@@ -36,6 +37,7 @@ BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = BASE_DIR / "public"
 TRACKS_DIR = BASE_DIR / "tracks"
 SC_CLIENT = SoundCloudClient(BASE_DIR / ".soundcloud_config.json")
+AUDIUS_CLIENT = AudiusClient()
 ACTIVE_PORT = 8080
 
 # Ensure proper MIME types on all platforms
@@ -177,6 +179,39 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json({"error": str(e)}, status=e.status)
             return
 
+        if path == "/api/audius/trending":
+            qs = urllib.parse.parse_qs(parsed.query)
+            genre = (qs.get("genre") or ["Electronic"])[0]
+            try:
+                tracks = AUDIUS_CLIENT.get_trending(genre=genre)
+                self._send_json({"tracks": tracks})
+            except AudiusError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path == "/api/audius/search":
+            qs = urllib.parse.parse_qs(parsed.query)
+            q = (qs.get("q") or [""])[0]
+            try:
+                tracks = AUDIUS_CLIENT.search_tracks(q)
+                self._send_json({"tracks": tracks})
+            except AudiusError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path.startswith("/api/audius/stream/"):
+            tid = urllib.parse.unquote(path[len("/api/audius/stream/") :].strip("/"))
+            try:
+                audio_bytes, ctype = AUDIUS_CLIENT.fetch_track_audio_bytes(tid)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(audio_bytes)))
+                self.end_headers()
+                self.wfile.write(audio_bytes)
+            except AudiusError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
         if path.startswith("/tracks/"):
             self._handle_track_file(urllib.parse.unquote(path[len("/tracks/") :]))
             return
@@ -233,6 +268,15 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 data = SC_CLIENT.resolve_url(body.get("url", ""))
                 self._send_json(data)
             except SoundCloudError as e:
+                self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path == "/api/audius/resolve":
+            try:
+                body = self._read_json_body()
+                data = AUDIUS_CLIENT.resolve_url(body.get("url", ""))
+                self._send_json(data)
+            except AudiusError as e:
                 self._send_json({"error": str(e)}, status=e.status)
             return
 
