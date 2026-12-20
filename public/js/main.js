@@ -1,0 +1,1073 @@
+/**
+ * main.js — Contrôleur principal de MixDeck Studio.
+ * Relie AudioEngine, JogWheels, WaveformRenderer, KnobControls, VUMeters,
+ * LibraryUI, raccourcis clavier, glisser-déposer et mode entraînement.
+ */
+
+import { AudioEngine } from './audio/AudioEngine.js';
+import { TrackAnalyzer } from './audio/TrackAnalyzer.js';
+import { DemoSynthesizer, DEMO_TRACKS } from './audio/DemoSynthesizer.js';
+import { AiffDecoder } from './audio/AiffDecoder.js';
+import { KnobControl } from './ui/KnobControl.js';
+import { JogWheel } from './ui/JogWheel.js';
+import { WaveformRenderer } from './ui/WaveformRenderer.js';
+import { VUMeter } from './ui/VUMeter.js';
+import { LibraryUI } from './ui/LibraryUI.js';
+
+class MixDeckApp {
+  constructor() {
+    this.engine = new AudioEngine();
+    this.blindMode = false;
+    this.recStartTime = 0;
+
+    // UI references
+    this.toastEl = document.getElementById('toast');
+    this._toastTimer = null;
+
+    // Initialize visual components
+    this.jogA = new JogWheel(document.getElementById('jog-a'), this.engine.deckA, {
+      accent: '#00e5ff',
+      deckLabel: 'A',
+    });
+    this.jogB = new JogWheel(document.getElementById('jog-b'), this.engine.deckB, {
+      accent: '#ff7043',
+      deckLabel: 'B',
+    });
+
+    this.waveforms = new WaveformRenderer(
+      document.getElementById('parallel-waveform'),
+      document.getElementById('overview-a'),
+      document.getElementById('overview-b'),
+      this.engine.deckA,
+      this.engine.deckB
+    );
+
+    this.vuA = new VUMeter(document.getElementById('vu-a'), 14);
+    this.vuB = new VUMeter(document.getElementById('vu-b'), 14);
+    this.vuMasterL = new VUMeter(document.getElementById('vu-master-l'), 14);
+    this.vuMasterR = new VUMeter(document.getElementById('vu-master-r'), 14);
+
+    // Build Rotary Knobs
+    this._initKnobs();
+
+    // Bind Deck A & B Controls
+    this._bindDeck('A', this.engine.deckA, this.engine.deckB, this.jogA);
+    this._bindDeck('B', this.engine.deckB, this.engine.deckA, this.jogB);
+
+    // Bind Mixer, FX, Sampler, Topbar, Modals, Drag & Drop, Keyboard
+    this._bindMixer();
+    this._bindTopbarAndModals();
+    this._bindDragAndDrop();
+    this._bindKeyboard();
+
+    // Initialize Library Crate
+    this.library = new LibraryUI(
+      document.getElementById('library-section'),
+      (track, deckId) => this.loadTrackToDeck(track, deckId),
+      (msg) => this.showToast(msg)
+    );
+    this._bindUsbRekordboxModal();
+
+    // Unlock Web Audio on first user gesture
+    const unlock = () => {
+      this.engine.resume();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+
+    // Auto-load 2 complementary starter tracks (Deep House 124 BPM & Tech House 126 BPM)
+    this._preloadStarterDecks();
+
+    // Start 60fps UI animation loop
+    this._startLoop();
+  }
+
+  async _preloadStarterDecks() {
+    try {
+      const trackA = this.library.getTrackById('demo-midnight-pulse');
+      const trackB = this.library.getTrackById('demo-bassline-rush');
+      if (trackA) await this.loadTrackToDeck(trackA, 'A', { silent: true });
+      if (trackB) await this.loadTrackToDeck(trackB, 'B', { silent: true });
+      this.showToast('2 pistes Studio prêtes sur Platines A & B — Appuyez sur PLAY (F / J) !');
+    } catch (err) {
+      console.error('Erreur préchargement démo:', err);
+    }
+  }
+
+  showToast(msg, durationMs = 3000) {
+    this.toastEl.textContent = msg;
+    this.toastEl.classList.add('visible');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.toastEl.classList.remove('visible');
+    }, durationMs);
+  }
+
+  // ==================== TRACK LOADING ====================
+
+  async _decodeAudioBuffer(arrayBuffer) {
+    if (AiffDecoder.isAiffArrayBuffer(arrayBuffer)) {
+      return AiffDecoder.decode(this.engine.ctx, arrayBuffer);
+    }
+    return this.engine.ctx.decodeAudioData(arrayBuffer);
+  }
+
+  async loadTrackToDeck(trackItem, deckId, opts = {}) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const prefix = deckId.toLowerCase();
+    const titleEl = document.getElementById(`${prefix}-title`);
+    const artistEl = document.getElementById(`${prefix}-artist`);
+
+    titleEl.textContent = `Chargement : ${trackItem.title}…`;
+    artistEl.textContent = 'Analyse audio & détection BPM en cours…';
+
+    try {
+      let audioBuffer;
+      const hints = {};
+      if (trackItem.bpm) hints.knownBpm = Number(trackItem.bpm);
+      if (typeof trackItem.firstBeat === 'number') hints.knownFirstBeat = trackItem.firstBeat;
+
+      if (trackItem.source === 'demo') {
+        audioBuffer = await DemoSynthesizer.renderTrack(trackItem.demoId, this.engine.ctx);
+        hints.knownBpm = trackItem.bpm;
+        hints.knownFirstBeat = 0;
+      } else if (trackItem.file) {
+        const arrBuf = await trackItem.file.arrayBuffer();
+        audioBuffer = await this._decodeAudioBuffer(arrBuf);
+      } else if (trackItem.url) {
+        const res = await fetch(trackItem.url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arrBuf = await res.arrayBuffer();
+        audioBuffer = await this._decodeAudioBuffer(arrBuf);
+      } else {
+        throw new Error('Source audio non supportée ou fichier introuvable');
+      }
+
+      const analysis = TrackAnalyzer.analyze(audioBuffer, hints);
+      const presetCues = {
+        hotCues: trackItem.hotCues || [],
+        memoryCues: trackItem.memoryCues || [],
+        loops: trackItem.loops || [],
+      };
+
+      deck.loadTrack(audioBuffer, analysis, {
+        id: trackItem.id,
+        title: trackItem.title,
+        artist: trackItem.artist,
+        key: trackItem.key || '—',
+        genre: trackItem.genre,
+      }, presetCues);
+
+      // Reset pitch slider UI visually to current deck pitch
+      this._syncPitchUI(deckId);
+      this._updateHotCuePadsUI(deckId);
+      this._updateLoopButtonsUI(deckId);
+
+      titleEl.textContent = trackItem.title;
+      artistEl.textContent = `${trackItem.artist} · ${trackItem.genre || 'Audio'}`;
+      document.getElementById(`${prefix}-key`).textContent = trackItem.key || '—';
+
+      this.library.updateTrackMetadata(trackItem.id, {
+        bpm: analysis.bpm,
+        firstBeat: analysis.firstBeat,
+        duration: analysis.duration,
+      });
+      this.library.setLoadedTrack(deckId, trackItem.id);
+      this.engine.syncFxTempo();
+
+      if (!opts.silent) {
+        const hcCount = deck.hotCues.filter(Boolean).length;
+        const cueInfo = hcCount > 0 ? ` · ${hcCount} Hot Cue(s) Rekordbox` : '';
+        this.showToast(`Platine ${deckId} : ${trackItem.title} (${analysis.bpm.toFixed(1)} BPM${cueInfo})`);
+      }
+    } catch (err) {
+      console.error(err);
+      titleEl.textContent = 'Erreur de chargement';
+      artistEl.textContent = 'Format audio non reconnu ou fichier inaccessible';
+      this.showToast(`Impossible de charger "${trackItem.title}"`);
+    }
+  }
+
+  // ==================== KNOBS ====================
+
+  _initKnobs() {
+    this.knobs = {};
+
+    const makeChannelKnobs = (deckId, deck, accent) => {
+      const p = deckId.toLowerCase();
+      this.knobs[`${p}-trim`] = new KnobControl(document.getElementById(`knob-${p}-trim`), {
+        min: 0, max: 1, defaultValue: 0.5, initialValue: 0.5, bipolar: false,
+        size: 38, accent: '#e2e8f0', label: 'TRIM',
+        onChange: (v) => deck.setTrim(v),
+      });
+
+      for (const [band, lbl] of [['high', 'HIGH'], ['mid', 'MID'], ['low', 'LOW']]) {
+        this.knobs[`${p}-${band}`] = new KnobControl(document.getElementById(`knob-${p}-${band}`), {
+          min: -1, max: 1, defaultValue: 0, initialValue: 0, bipolar: true,
+          size: 40, accent, accentNeg: '#ffab00', label: lbl,
+          onChange: (v) => deck.setEq(band, v),
+        });
+      }
+
+      this.knobs[`${p}-filter`] = new KnobControl(document.getElementById(`knob-${p}-filter`), {
+        min: -1, max: 1, defaultValue: 0, initialValue: 0, bipolar: true,
+        size: 44, accent: '#00e5ff', accentNeg: '#ff5252', label: 'FILTER',
+        onChange: (v) => deck.setFilter(v),
+      });
+    };
+
+    makeChannelKnobs('A', this.engine.deckA, '#00e5ff');
+    makeChannelKnobs('B', this.engine.deckB, '#ff7043');
+
+    // Center & FX Knobs
+    this.knobs.master = new KnobControl(document.getElementById('knob-master'), {
+      min: 0, max: 1, defaultValue: 0.85, initialValue: 0.85, bipolar: false,
+      size: 44, accent: '#00e676', label: 'VOL',
+      onChange: (v) => this.engine.setMasterVolume(v),
+    });
+
+    this.knobs.cueMix = new KnobControl(document.getElementById('knob-cue-mix'), {
+      min: 0, max: 1, defaultValue: 0.5, initialValue: 0.5, bipolar: false,
+      size: 36, accent: '#ffab00', label: 'CUE/MST',
+      onChange: (v) => this.engine.setCueMix(v),
+    });
+
+    this.knobs.cueVol = new KnobControl(document.getElementById('knob-cue-vol'), {
+      min: 0, max: 1, defaultValue: 0.85, initialValue: 0.85, bipolar: false,
+      size: 36, accent: '#ffab00', label: 'LEVEL',
+      onChange: (v) => this.engine.setCueVolume(v),
+    });
+
+    this.knobs.fxLevel = new KnobControl(document.getElementById('knob-fx-level'), {
+      min: 0, max: 1, defaultValue: 0.45, initialValue: 0.45, bipolar: false,
+      size: 38, accent: '#b388ff', label: 'DEPTH',
+      onChange: (v) => this.engine.setFxParams({ level: v }),
+    });
+  }
+
+  // ==================== DECK CONTROLS ====================
+
+  _bindDeck(deckId, deck, otherDeck, jog) {
+    const p = deckId.toLowerCase();
+
+    // Play / Pause
+    const playBtn = document.getElementById(`${p}-play`);
+    playBtn.addEventListener('click', () => {
+      this.engine.resume();
+      deck.togglePlay();
+    });
+
+    // Cue (press & hold CDJ behavior)
+    const cueBtn = document.getElementById(`${p}-cue`);
+    cueBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.engine.resume();
+      cueBtn.classList.add('active');
+      deck.cueDown();
+    });
+    const releaseCue = () => {
+      cueBtn.classList.remove('active');
+      deck.cueUp();
+    };
+    cueBtn.addEventListener('pointerup', releaseCue);
+    cueBtn.addEventListener('pointerleave', releaseCue);
+
+    // Sync
+    const syncBtn = document.getElementById(`${p}-sync`);
+    syncBtn.addEventListener('click', () => {
+      if (this.blindMode) return;
+      deck.syncTo(otherDeck, true);
+      this._syncPitchUI(deckId);
+      this.engine.syncFxTempo();
+      this.showToast(`Platine ${deckId} synchronisée sur ${otherDeck.getEffectiveBpm().toFixed(1)} BPM`);
+    });
+
+    // Pitch Fader
+    const pitchSlider = document.getElementById(`${p}-pitch`);
+    pitchSlider.addEventListener('input', () => {
+      deck.setPitchPercent(parseFloat(pitchSlider.value));
+      this.engine.syncFxTempo();
+    });
+    pitchSlider.addEventListener('dblclick', () => {
+      deck.setPitchPercent(0);
+      this._syncPitchUI(deckId);
+      this.engine.syncFxTempo();
+    });
+
+    // Pitch Range Cycle (±8%, ±16%, ±50%)
+    const rangeBtn = document.getElementById(`${p}-pitch-range`);
+    rangeBtn.addEventListener('click', () => {
+      const next = deck.pitchRange === 8 ? 16 : deck.pitchRange === 16 ? 50 : 8;
+      deck.setPitchRange(next);
+      this._syncPitchUI(deckId);
+    });
+
+    // Pitch Reset 0%
+    document.getElementById(`${p}-pitch-reset`).addEventListener('click', () => {
+      deck.setPitchPercent(0);
+      this._syncPitchUI(deckId);
+      this.engine.syncFxTempo();
+    });
+
+    // Pitch Bend - / + buttons
+    const bindNudge = (elId, offset) => {
+      const btn = document.getElementById(elId);
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        deck.setNudge(offset);
+      });
+      const stop = () => {
+        btn.classList.remove('active');
+        deck.setNudge(0);
+      };
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointerleave', stop);
+    };
+    bindNudge(`${p}-nudge-minus`, -0.045);
+    bindNudge(`${p}-nudge-plus`, +0.045);
+
+    // Vinyl / Brake / Reverse buttons
+    const vinylBtn = document.getElementById(`${p}-vinyl-btn`);
+    vinylBtn.addEventListener('click', () => {
+      const next = !jog.vinylMode;
+      jog.setVinylMode(next);
+      vinylBtn.classList.toggle('active', next);
+    });
+
+    const brakeBtn = document.getElementById(`${p}-brake-btn`);
+    brakeBtn.addEventListener('click', () => {
+      deck.vinylBrake = !deck.vinylBrake;
+      brakeBtn.classList.toggle('active', deck.vinylBrake);
+    });
+
+    const revBtn = document.getElementById(`${p}-rev-btn`);
+    revBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      revBtn.classList.add('active');
+      deck.setReverseHold(true);
+    });
+    const stopRev = () => {
+      revBtn.classList.remove('active');
+      deck.setReverseHold(false);
+    };
+    revBtn.addEventListener('pointerup', stopRev);
+    revBtn.addEventListener('pointerleave', stopRev);
+
+    // BPM Half / Double / Tap
+    document.getElementById(`${p}-bpm-half`).addEventListener('click', () => {
+      deck.halfBpm();
+      this.engine.syncFxTempo();
+    });
+    document.getElementById(`${p}-bpm-double`).addEventListener('click', () => {
+      deck.doubleBpm();
+      this.engine.syncFxTempo();
+    });
+    document.getElementById(`${p}-bpm-tap`).addEventListener('click', () => {
+      const bpm = deck.tapBpm();
+      if (bpm) this.engine.syncFxTempo();
+    });
+
+    // Auto-Loop buttons
+    document.querySelectorAll(`.loop-beats-group[data-deck="${deckId}"] .loop-btn`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const beats = parseFloat(btn.dataset.beats);
+        deck.setAutoLoop(beats);
+        this._updateLoopButtonsUI(deckId);
+      });
+    });
+
+    document.getElementById(`${p}-loop-in`).addEventListener('click', () => {
+      deck.setLoopIn();
+      this._updateLoopButtonsUI(deckId);
+    });
+    document.getElementById(`${p}-loop-out`).addEventListener('click', () => {
+      deck.setLoopOut();
+      this._updateLoopButtonsUI(deckId);
+    });
+    document.getElementById(`${p}-loop-reloop`).addEventListener('click', () => {
+      deck.toggleReloop();
+      this._updateLoopButtonsUI(deckId);
+    });
+    document.getElementById(`${p}-loop-half`).addEventListener('click', () => {
+      deck.halveLoop();
+      this._updateLoopButtonsUI(deckId);
+    });
+    document.getElementById(`${p}-loop-double`).addEventListener('click', () => {
+      deck.doubleLoop();
+      this._updateLoopButtonsUI(deckId);
+    });
+
+    // 8 Hot Cue Pads
+    const pads = document.querySelectorAll(`#${p}-hotcues .hotcue-pad`);
+    pads.forEach((pad) => {
+      const idx = parseInt(pad.dataset.index, 10);
+      pad.addEventListener('click', (e) => {
+        if (e.shiftKey) {
+          deck.clearHotCue(idx);
+        } else {
+          deck.triggerHotCue(idx);
+        }
+        this._updateHotCuePadsUI(deckId);
+      });
+      pad.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        deck.clearHotCue(idx);
+        this._updateHotCuePadsUI(deckId);
+      });
+    });
+  }
+
+  _syncPitchUI(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const p = deckId.toLowerCase();
+    const slider = document.getElementById(`${p}-pitch`);
+    slider.min = -deck.pitchRange;
+    slider.max = deck.pitchRange;
+    slider.value = deck.pitchPercent;
+    document.getElementById(`${p}-pitch-range`).textContent = `±${deck.pitchRange}%`;
+  }
+
+  _updateLoopButtonsUI(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const p = deckId.toLowerCase();
+    document.querySelectorAll(`.loop-beats-group[data-deck="${deckId}"] .loop-btn`).forEach((btn) => {
+      const beats = parseFloat(btn.dataset.beats);
+      btn.classList.toggle('active', deck.loopActive && Math.abs(deck.loopBeats - beats) < 0.001);
+    });
+    const reloopBtn = document.getElementById(`${p}-loop-reloop`);
+    reloopBtn.classList.toggle('active', deck.loopActive);
+    reloopBtn.textContent = deck.loopActive ? 'EXIT' : 'RELOOP';
+  }
+
+  _persistDeckCuesToLibrary(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    if (!deck.trackMeta || !deck.trackMeta.id) return;
+    this.library.updateTrackMetadata(deck.trackMeta.id, {
+      hotCues: deck.hotCues.map((hc) => (hc ? { ...hc } : null)),
+      cuePoint: deck.cuePoint,
+      loopStart: deck.loopEnd > deck.loopStart ? deck.loopStart : null,
+      loopEnd: deck.loopEnd > deck.loopStart ? deck.loopEnd : null,
+    });
+  }
+
+  _updateHotCuePadsUI(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const p = deckId.toLowerCase();
+    const pads = document.querySelectorAll(`#${p}-hotcues .hotcue-pad`);
+    pads.forEach((pad, idx) => {
+      const hc = deck.hotCues[idx];
+      const small = pad.querySelector('small');
+      if (hc) {
+        pad.classList.add('set');
+        pad.style.background = hc.color;
+        pad.style.boxShadow = `0 0 10px ${hc.color}66`;
+        pad.title = hc.name ? `${hc.name} (${this._formatMinSec(hc.time)})` : `Hot Cue ${idx + 1}`;
+        small.textContent = hc.end ? `⟳${this._formatMinSec(hc.time)}` : this._formatMinSec(hc.time);
+      } else {
+        pad.classList.remove('set');
+        pad.style.background = '';
+        pad.style.boxShadow = '';
+        pad.title = `Poser Hot Cue ${idx + 1}`;
+        small.textContent = '--:--';
+      }
+    });
+    this._persistDeckCuesToLibrary(deckId);
+  }
+
+  // ==================== MIXER & FX ====================
+
+  _bindMixer() {
+    // Channel Faders
+    const faderA = document.getElementById('a-fader');
+    const faderB = document.getElementById('b-fader');
+    faderA.addEventListener('input', () => this.engine.deckA.setChannelFader(parseFloat(faderA.value)));
+    faderB.addEventListener('input', () => this.engine.deckB.setChannelFader(parseFloat(faderB.value)));
+
+    // EQ Kill buttons
+    document.querySelectorAll('.kill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const deck = btn.dataset.deck === 'A' ? this.engine.deckA : this.engine.deckB;
+        const band = btn.dataset.band;
+        const next = !deck.eqKills[band];
+        deck.setEqKill(band, next);
+        btn.classList.toggle('active', next);
+      });
+    });
+
+    // Headphone PFL Cue buttons
+    const pflA = document.getElementById('a-pfl');
+    const pflB = document.getElementById('b-pfl');
+    pflA.addEventListener('click', () => {
+      const next = !this.engine.deckA.pflActive;
+      this.engine.setDeckPfl('A', next);
+      pflA.classList.toggle('active', next);
+    });
+    pflB.addEventListener('click', () => {
+      const next = !this.engine.deckB.pflActive;
+      this.engine.setDeckPfl('B', next);
+      pflB.classList.toggle('active', next);
+    });
+
+    // Split Mono button
+    const splitBtn = document.getElementById('btn-split-mono');
+    splitBtn.addEventListener('click', () => {
+      const next = !this.engine.splitMono;
+      this.engine.setSplitMono(next);
+      splitBtn.classList.toggle('active', next);
+      this.showToast(next ? 'Split Mono activé (Gauche = Master, Droite = Pré-écoute Casque)' : 'Sortie Stéréo normale');
+    });
+
+    // Crossfader
+    const xf = document.getElementById('crossfader');
+    xf.addEventListener('input', () => this.engine.setCrossfader(parseFloat(xf.value)));
+    xf.addEventListener('dblclick', () => {
+      xf.value = 0;
+      this.engine.setCrossfader(0);
+    });
+
+    document.querySelectorAll('.xf-curves [data-curve]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.xf-curves [data-curve]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.engine.setCrossfaderCurve(btn.dataset.curve);
+      });
+    });
+
+    const xfRev = document.getElementById('xf-reverse');
+    xfRev.addEventListener('click', () => {
+      const next = !this.engine.crossfaderReverse;
+      this.engine.setCrossfaderReverse(next);
+      xfRev.classList.toggle('active', next);
+    });
+
+    // Beat FX Rack
+    const fxType = document.getElementById('fx-type');
+    fxType.addEventListener('change', () => {
+      this.engine.setFxParams({ type: fxType.value });
+    });
+
+    document.querySelectorAll('.fx-target-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.fx-target-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.engine.setFxParams({ target: btn.dataset.target });
+      });
+    });
+
+    document.querySelectorAll('.fx-beat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.fx-beat-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.engine.setFxParams({ beats: parseFloat(btn.dataset.beats) });
+      });
+    });
+
+    const fxOnBtn = document.getElementById('btn-fx-on');
+    fxOnBtn.addEventListener('click', () => {
+      this.engine.resume();
+      const next = !this.engine.fxState.enabled;
+      this.engine.setFxParams({ enabled: next });
+      fxOnBtn.classList.toggle('active', next);
+    });
+
+    // Sampler Pads
+    document.querySelectorAll('.sample-pad').forEach((pad) => {
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.engine.resume();
+        this.engine.sampler.trigger(pad.dataset.sample);
+        pad.classList.add('flash');
+        setTimeout(() => pad.classList.remove('flash'), 160);
+      });
+    });
+  }
+
+  // ==================== TOPBAR & MODALS ====================
+
+  _bindTopbarAndModals() {
+    // Waveform zoom
+    document.getElementById('btn-zoom-in').addEventListener('click', () => this.waveforms.setZoom(1));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => this.waveforms.setZoom(-1));
+
+    // Blind Ear-Training Mode
+    const blindBtn = document.getElementById('btn-blind-mode');
+    const phaseBox = document.getElementById('phase-assistant');
+    blindBtn.addEventListener('click', () => {
+      this.blindMode = !this.blindMode;
+      blindBtn.classList.toggle('active', this.blindMode);
+      phaseBox.classList.toggle('blind-hidden', this.blindMode);
+      document.getElementById('a-sync').disabled = this.blindMode;
+      document.getElementById('b-sync').disabled = this.blindMode;
+      this.showToast(
+        this.blindMode
+          ? 'Mode Aveugle activé : BPM, Beatgrid et SYNC masqués — Calez à l\'oreille !'
+          : 'Mode Aveugle désactivé : aides visuelles réactivées'
+      );
+    });
+
+    // Mix Recorder
+    const recBtn = document.getElementById('btn-record');
+    const recLabel = document.getElementById('rec-label');
+    recBtn.addEventListener('click', async () => {
+      this.engine.resume();
+      if (!this.engine.isRecording) {
+        const ok = this.engine.startRecording();
+        if (!ok) {
+          this.showToast('Enregistrement non supporté par ce navigateur.');
+          return;
+        }
+        this.recStartTime = performance.now();
+        recBtn.classList.add('recording');
+        this.showToast('Enregistrement du mix Master démarré !');
+      } else {
+        const blob = await this.engine.stopRecording();
+        recBtn.classList.remove('recording');
+        recLabel.textContent = 'REC';
+        if (blob && blob.size > 0) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+          a.href = url;
+          a.download = `MixDeck-Session-${stamp}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          this.showToast('Mix enregistré et téléchargé !');
+        }
+      }
+    });
+
+    // Help Modal
+    const modal = document.getElementById('help-modal');
+    document.getElementById('btn-help').addEventListener('click', () => modal.classList.remove('hidden'));
+    document.getElementById('btn-close-help').addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+  }
+
+  // ==================== USB & REKORDBOX MODAL ====================
+
+  _bindUsbRekordboxModal() {
+    const modal = document.getElementById('usb-modal');
+    const openBtn = document.getElementById('btn-usb-rekordbox');
+    const closeBtn = document.getElementById('btn-close-usb');
+    const refreshBtn = document.getElementById('btn-refresh-usb');
+    const drivesList = document.getElementById('usb-drives-list');
+    const pathInput = document.getElementById('usb-manual-path');
+    const scanPathBtn = document.getElementById('btn-scan-manual-path');
+    const statusBox = document.getElementById('usb-scan-status');
+    const browserFolderBtn = document.getElementById('btn-usb-browser-folder');
+    const folderInput = document.getElementById('library-folder-input');
+    const xmlInput = document.getElementById('rekordbox-xml-input');
+    const importXmlBtn = document.getElementById('btn-import-rb-xml');
+    const exportXmlBtn = document.getElementById('btn-export-rb-xml');
+
+    const setStatus = (msg, isError = false) => {
+      statusBox.textContent = msg;
+      statusBox.classList.remove('hidden', 'error', 'success');
+      statusBox.classList.add(isError ? 'error' : 'success');
+    };
+
+    const scanPath = async (targetPath) => {
+      setStatus(`Scan de "${targetPath}" en cours (Rekordbox PDB / Plus / USBANLZ / audio)…`);
+      try {
+        const res = await fetch('/api/usb-scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: targetPath }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Échec du scan');
+
+        const { trackCount, playlistCount } = this.library.ingestServerUsbScan(data);
+        const modeLabels = {
+          rekordbox_pdb: 'Rekordbox Device Library (export.pdb + USBANLZ)',
+          rekordbox_plus_sqlite: 'Rekordbox Device Library Plus (exportLibrary.db)',
+          rekordbox_anlz: 'Rekordbox Device Library Plus / USBANLZ + Contents',
+          folder_scan: 'Dossier audio / Clé USB',
+        };
+        const modeTxt = modeLabels[data.mode] || data.mode;
+        const noteTxt = data.notes?.length ? ` — ${data.notes.join(' ')}` : '';
+        setStatus(`✓ ${trackCount} piste(s) et ${playlistCount} playlist(s) chargées (${modeTxt})${noteTxt}`);
+        this.showToast(`Clé USB / Rekordbox chargée : ${trackCount} pistes, ${playlistCount} playlists`);
+      } catch (err) {
+        setStatus(`Erreur : ${err.message}`, true);
+      }
+    };
+
+    const refreshDrives = async () => {
+      drivesList.innerHTML = '<div class="usb-empty">Recherche des clés USB montées…</div>';
+      try {
+        const res = await fetch('/api/usb-drives');
+        const data = await res.json();
+        const drives = data.drives || [];
+        if (drives.length === 0) {
+          drivesList.innerHTML = `
+            <div class="usb-empty">
+              Aucune clé USB détectée automatiquement dans <code>/media</code> ou <code>/run/media</code>.<br/>
+              Branchez votre clé USB puis cliquez sur <strong>Actualiser</strong>, ou utilisez le sélecteur de dossier / chemin manuel ci-dessous.
+            </div>`;
+          return;
+        }
+        drivesList.innerHTML = '';
+        for (const d of drives) {
+          const card = document.createElement('div');
+          card.className = 'usb-drive-card';
+          const rbMap = {
+            rekordbox_dual: '<span class="src-badge rb">REKORDBOX CDJ + PLUS</span>',
+            rekordbox_pdb: '<span class="src-badge rb">REKORDBOX CDJ</span>',
+            rekordbox_plus: '<span class="src-badge rb">REKORDBOX PLUS</span>',
+            rekordbox_anlz: '<span class="src-badge rb">REKORDBOX ANLZ</span>',
+            rekordbox_xml: '<span class="src-badge rb">REKORDBOX XML</span>',
+            none: '<span class="src-badge usb">CLÉ USB AUDIO</span>',
+          };
+          card.innerHTML = `
+            <div class="usb-drive-info">
+              <div class="usb-drive-title">💾 ${d.name} ${rbMap[d.rekordbox_type] || ''}</div>
+              <div class="usb-drive-path mono">${d.path}</div>
+            </div>
+            <button class="import-btn usb-load-btn">Charger cette clé</button>
+          `;
+          card.querySelector('.usb-load-btn').addEventListener('click', () => scanPath(d.path));
+          drivesList.appendChild(card);
+        }
+      } catch (err) {
+        drivesList.innerHTML = `<div class="usb-empty">Impossible d'interroger le serveur local (${err.message}).</div>`;
+      }
+    };
+
+    openBtn.addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      refreshDrives();
+    });
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+    refreshBtn.addEventListener('click', refreshDrives);
+
+    scanPathBtn.addEventListener('click', () => {
+      const p = pathInput.value.trim();
+      if (p) scanPath(p);
+    });
+    pathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && pathInput.value.trim()) scanPath(pathInput.value.trim());
+    });
+
+    browserFolderBtn.addEventListener('click', () => {
+      folderInput.click();
+      modal.classList.add('hidden');
+    });
+
+    importXmlBtn.addEventListener('click', () => xmlInput.click());
+    xmlInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const xmlText = await file.text();
+        const stats = await this.library.importRekordboxXmlText(xmlText);
+        setStatus(`✓ rekordbox.xml importé : ${stats.total} piste(s) (${stats.playable} prêtes à jouer sur ce PC/USB), ${stats.playlists} playlist(s).`);
+        this.showToast(`Rekordbox XML : ${stats.total} pistes & ${stats.playlists} playlists importées`);
+      } catch (err) {
+        setStatus(`Erreur XML : ${err.message}`, true);
+      }
+      xmlInput.value = '';
+    });
+
+    exportXmlBtn.addEventListener('click', async () => {
+      try {
+        // Persist latest state of both active decks first
+        this._persistDeckCuesToLibrary('A');
+        this._persistDeckCuesToLibrary('B');
+        const tracks = this.library.getExportableTracks();
+        if (tracks.length === 0) {
+          setStatus('Importez des morceaux ou posez des Hot Cues avant d\'exporter vers rekordbox.xml.', true);
+          return;
+        }
+        const res = await fetch('/api/rekordbox/export-xml', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tracks }),
+        });
+        if (!res.ok) throw new Error('Échec génération XML');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'mixdeck-rekordbox.xml';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setStatus(`✓ Fichier mixdeck-rekordbox.xml exporté (${tracks.length} pistes avec Hot Cues & Boucles) !`);
+        this.showToast('mixdeck-rekordbox.xml téléchargé — prêt à réimporter dans Rekordbox !');
+      } catch (err) {
+        setStatus(`Erreur export XML : ${err.message}`, true);
+      }
+    });
+  }
+
+  // ==================== DRAG & DROP ====================
+
+  _bindDragAndDrop() {
+    const setupDropTarget = (el, deckId) => {
+      el.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.classList.add('drag-over');
+      });
+      el.addEventListener('dragleave', (e) => {
+        if (!el.contains(e.relatedTarget)) el.classList.remove('drag-over');
+      });
+      el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.classList.remove('drag-over');
+
+        // 1. Internal drag from library crate
+        const trackId = e.dataTransfer.getData('application/x-mixdeck-track');
+        if (trackId) {
+          const item = this.library.getTrackById(trackId);
+          if (item && deckId) this.loadTrackToDeck(item, deckId);
+          return;
+        }
+
+        // 2. OS Audio file or rekordbox.xml drop
+        if (e.dataTransfer.files?.length) {
+          const files = Array.from(e.dataTransfer.files);
+          const xmlOnly = files.length === 1 && files[0].name.toLowerCase().endsWith('.xml');
+          if (xmlOnly) {
+            files[0].text().then((txt) => this.library.importRekordboxXmlText(txt))
+              .then((st) => this.showToast(`Rekordbox XML : ${st.total} pistes & ${st.playlists} playlists`))
+              .catch((err) => this.showToast(`Erreur XML : ${err.message}`));
+            return;
+          }
+          this.library.addUserFiles(files).then((added) => {
+            if (added.length > 0 && deckId) {
+              this.loadTrackToDeck(added[0], deckId);
+            } else if (added.length > 0) {
+              this.showToast(`${added.length} piste(s) ajoutée(s) au Bac à Disques`);
+            }
+          });
+        }
+      });
+    };
+
+    setupDropTarget(document.getElementById('deck-a'), 'A');
+    setupDropTarget(document.getElementById('deck-b'), 'B');
+    setupDropTarget(document.getElementById('library-section'), null);
+  }
+
+  // ==================== KEYBOARD SHORTCUTS ====================
+
+  _bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
+        return;
+      }
+      if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+
+      const k = e.key.toLowerCase();
+      const code = e.code;
+
+      if (k === 'escape') {
+        document.getElementById('help-modal').classList.add('hidden');
+        document.getElementById('usb-modal').classList.add('hidden');
+        return;
+      }
+
+      // Deck A transport
+      if (k === 'f') { e.preventDefault(); this.engine.resume(); this.engine.deckA.togglePlay(); }
+      else if (k === 'd') { e.preventDefault(); this.engine.resume(); document.getElementById('a-cue').classList.add('active'); this.engine.deckA.cueDown(); }
+      else if (k === 's' && !this.blindMode) { e.preventDefault(); this.engine.deckA.syncTo(this.engine.deckB, true); this._syncPitchUI('A'); }
+      else if (k === 'c') { this.engine.deckA.setNudge(-0.045); document.getElementById('a-nudge-minus').classList.add('active'); }
+      else if (k === 'v') { this.engine.deckA.setNudge(0.045); document.getElementById('a-nudge-plus').classList.add('active'); }
+      else if (k === 'r') { this.engine.deckA.setAutoLoop(4); this._updateLoopButtonsUI('A'); }
+
+      // Deck B transport
+      else if (k === 'j') { e.preventDefault(); this.engine.resume(); this.engine.deckB.togglePlay(); }
+      else if (k === 'k') { e.preventDefault(); this.engine.resume(); document.getElementById('b-cue').classList.add('active'); this.engine.deckB.cueDown(); }
+      else if (k === 'l' && !this.blindMode) { e.preventDefault(); this.engine.deckB.syncTo(this.engine.deckA, true); this._syncPitchUI('B'); }
+      else if (k === 'b') { this.engine.deckB.setNudge(-0.045); document.getElementById('b-nudge-minus').classList.add('active'); }
+      else if (k === 'n') { this.engine.deckB.setNudge(0.045); document.getElementById('b-nudge-plus').classList.add('active'); }
+      else if (k === 'u') { this.engine.deckB.setAutoLoop(4); this._updateLoopButtonsUI('B'); }
+
+      // FX Toggle
+      else if (k === 'e') {
+        const next = !this.engine.fxState.enabled;
+        this.engine.setFxParams({ enabled: next });
+        document.getElementById('btn-fx-on').classList.toggle('active', next);
+      }
+
+      // Crossfader arrows
+      else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const xf = document.getElementById('crossfader');
+        const next = Math.max(-1, parseFloat(xf.value) - 0.12);
+        xf.value = next;
+        this.engine.setCrossfader(next);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const xf = document.getElementById('crossfader');
+        const next = Math.min(1, parseFloat(xf.value) + 0.12);
+        xf.value = next;
+        this.engine.setCrossfader(next);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const xf = document.getElementById('crossfader');
+        xf.value = 0;
+        this.engine.setCrossfader(0);
+      }
+
+      // Hot Cues using physical Digit keys (works identically on AZERTY & QWERTY!)
+      else if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(code)) {
+        const idx = parseInt(code.slice(-1), 10) - 1;
+        if (e.shiftKey) this.engine.deckA.clearHotCue(idx);
+        else this.engine.deckA.triggerHotCue(idx);
+        this._updateHotCuePadsUI('A');
+      } else if (['Digit7', 'Digit8', 'Digit9', 'Digit0'].includes(code)) {
+        const map = { Digit7: 0, Digit8: 1, Digit9: 2, Digit0: 3 };
+        const idx = map[code];
+        if (e.shiftKey) this.engine.deckB.clearHotCue(idx);
+        else this.engine.deckB.triggerHotCue(idx);
+        this._updateHotCuePadsUI('B');
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'd') { document.getElementById('a-cue').classList.remove('active'); this.engine.deckA.cueUp(); }
+      else if (k === 'k') { document.getElementById('b-cue').classList.remove('active'); this.engine.deckB.cueUp(); }
+      else if (k === 'c') { this.engine.deckA.setNudge(0); document.getElementById('a-nudge-minus').classList.remove('active'); }
+      else if (k === 'v') { this.engine.deckA.setNudge(0); document.getElementById('a-nudge-plus').classList.remove('active'); }
+      else if (k === 'b') { this.engine.deckB.setNudge(0); document.getElementById('b-nudge-minus').classList.remove('active'); }
+      else if (k === 'n') { this.engine.deckB.setNudge(0); document.getElementById('b-nudge-plus').classList.remove('active'); }
+    });
+  }
+
+  // ==================== 60 FPS RENDER LOOP ====================
+
+  _formatTimeDeci(sec) {
+    const s = Math.max(0, sec);
+    const m = Math.floor(s / 60);
+    const rem = s - m * 60;
+    const whole = Math.floor(rem);
+    const deci = Math.floor((rem - whole) * 10);
+    return `${String(m).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${deci}`;
+  }
+
+  _formatMinSec(sec) {
+    const s = Math.max(0, sec);
+    const m = Math.floor(s / 60);
+    const whole = Math.floor(s % 60);
+    return `${String(m).padStart(2, '0')}:${String(whole).padStart(2, '0')}`;
+  }
+
+  _updateDeckReadouts(deckId, deck, otherDeck) {
+    const p = deckId.toLowerCase();
+    const playBtn = document.getElementById(`${p}-play`);
+    playBtn.classList.toggle('playing', deck.isPlaying && !deck.cuePreviewing);
+    playBtn.querySelector('.play-icon').textContent = (deck.isPlaying && !deck.cuePreviewing) ? '❚❚' : '▶';
+
+    if (!deck.buffer) return;
+
+    const cur = deck.getCurrentTime();
+    const rem = Math.max(0, deck.duration - cur);
+
+    document.getElementById(`${p}-time`).textContent = this._formatTimeDeci(cur);
+    document.getElementById(`${p}-remain`).textContent = `-${this._formatMinSec(rem)}`;
+
+    const { bar, beat } = deck.getBarBeat();
+    document.getElementById(`${p}-barbeat`).textContent = this.blindMode ? '--.-' : `${bar}.${beat}`;
+
+    const bpmEl = document.getElementById(`${p}-bpm`);
+    bpmEl.textContent = this.blindMode ? '---.-' : deck.getEffectiveBpm().toFixed(1);
+
+    const sign = deck.pitchPercent >= 0 ? '+' : '';
+    document.getElementById(`${p}-pitch-val`).textContent = `${sign}${deck.pitchPercent.toFixed(2)}%`;
+
+    // Sync glow if within 0.15 BPM of opposite deck
+    const syncBtn = document.getElementById(`${p}-sync`);
+    const isSynced = !this.blindMode && otherDeck.buffer && Math.abs(deck.getEffectiveBpm() - otherDeck.getEffectiveBpm()) < 0.15;
+    syncBtn.classList.toggle('synced', isSynced);
+  }
+
+  _updatePhaseMeter() {
+    const ind = document.getElementById('phase-indicator');
+    const status = document.getElementById('phase-status');
+    const dA = this.engine.deckA;
+    const dB = this.engine.deckB;
+
+    if (this.blindMode) {
+      ind.style.left = '50%';
+      ind.style.background = '#64748b';
+      status.textContent = 'MASQUÉ';
+      status.style.color = '#64748b';
+      return;
+    }
+
+    if (!dA.isPlaying || !dB.isPlaying || !dA.baseBpm || !dB.baseBpm) {
+      ind.style.left = '50%';
+      ind.style.background = '#64748b';
+      status.textContent = 'EN ATTENTE';
+      status.style.color = '#94a3b8';
+      return;
+    }
+
+    let diff = dB.getBeatPhase() - dA.getBeatPhase();
+    if (diff > 0.5) diff -= 1;
+    if (diff < -0.5) diff += 1;
+
+    // Map [-0.5, +0.5] to [10%, 90%]
+    const pct = 50 + diff * 80;
+    ind.style.left = `${pct.toFixed(1)}%`;
+
+    const absDiff = Math.abs(diff);
+    if (absDiff < 0.06) {
+      ind.style.background = '#00e676';
+      status.textContent = 'CALÉ ✓';
+      status.style.color = '#00e676';
+    } else if (absDiff < 0.18) {
+      ind.style.background = '#ffab00';
+      status.textContent = diff > 0 ? 'B AVANCE' : 'B RETARD';
+      status.style.color = '#ffab00';
+    } else {
+      ind.style.background = '#ff3b5c';
+      status.textContent = 'DÉCALÉ';
+      status.style.color = '#ff3b5c';
+    }
+  }
+
+  _startLoop() {
+    const tick = () => {
+      // 1. Waveforms & Jog Wheels
+      this.waveforms.draw(this.blindMode);
+      this.jogA.draw(this.blindMode);
+      this.jogB.draw(this.blindMode);
+
+      // 2. VU Meters
+      this.vuA.update(this.engine.deckA.getMeterLevel());
+      this.vuB.update(this.engine.deckB.getMeterLevel());
+      const mLevels = this.engine.getMasterMeterLevels();
+      this.vuMasterL.update(mLevels.left);
+      this.vuMasterR.update(mLevels.right);
+
+      // 3. Numeric readouts & Phase Assistant
+      this._updateDeckReadouts('A', this.engine.deckA, this.engine.deckB);
+      this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
+      this._updatePhaseMeter();
+
+      // 4. Recording timer
+      if (this.engine.isRecording) {
+        const elapsedSec = (performance.now() - this.recStartTime) / 1000;
+        document.getElementById('rec-label').textContent = this._formatMinSec(elapsedSec);
+      }
+
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.mixDeck = new MixDeckApp();
+});

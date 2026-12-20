@@ -1,0 +1,315 @@
+/**
+ * TrackAnalyzer — Analyse temps réel des pistes audio :
+ * 1. Calcul de la forme d'onde 3 bandes (Graves / Médiums / Aigus) haute résolution + vue d'ensemble
+ * 2. Détection automatique du BPM (autocorrélation sur enveloppe d'énergie)
+ * 3. Détection de l'offset du premier temps (Beatgrid)
+ */
+
+export class TrackAnalyzer {
+  /**
+   * Analyse un AudioBuffer complet et retourne les données de waveform et le BPM.
+   * @param {AudioBuffer} audioBuffer
+   * @param {{ knownBpm?: number, knownFirstBeat?: number }} [hints]
+   */
+  static analyze(audioBuffer, hints = {}) {
+    const sampleRate = audioBuffer.sampleRate;
+    const length = audioBuffer.length;
+    const duration = audioBuffer.duration;
+    const numChannels = audioBuffer.numberOfChannels;
+
+    // Mix down to mono Float32Array for analysis
+    const mono = new Float32Array(length);
+    if (numChannels === 1) {
+      mono.set(audioBuffer.getChannelData(0));
+    } else {
+      const ch0 = audioBuffer.getChannelData(0);
+      const ch1 = audioBuffer.getChannelData(1);
+      for (let i = 0; i < length; i++) {
+        mono[i] = (ch0[i] + ch1[i]) * 0.5;
+      }
+    }
+
+    // 1. High-res 3-band scrolling waveform (~160 bins/sec for crisp zoom without excess RAM)
+    const binsPerSec = 160;
+    const detailBins = Math.max(160, Math.min(96000, Math.ceil(duration * binsPerSec)));
+    const detail = TrackAnalyzer._compute3BandPeaks(mono, sampleRate, detailBins);
+
+    // 2. Overview waveform (1200 bins across full track)
+    const overviewBins = 1200;
+    const overview = TrackAnalyzer._downsamplePeaks(detail, overviewBins);
+
+    // 3. BPM & first beat detection
+    let bpm = hints.knownBpm;
+    let firstBeat = hints.knownFirstBeat;
+    if (!bpm || bpm <= 0) {
+      const detected = TrackAnalyzer._detectBpmAndPhase(mono, sampleRate);
+      bpm = detected.bpm;
+      if (firstBeat === undefined) {
+        firstBeat = detected.firstBeat;
+      }
+    } else if (firstBeat === undefined) {
+      firstBeat = 0;
+    }
+
+    return {
+      duration,
+      sampleRate,
+      bpm: Math.round(bpm * 10) / 10,
+      firstBeat,
+      detail,
+      overview,
+      binsPerSec: detailBins / Math.max(0.001, duration),
+    };
+  }
+
+  /**
+   * Calcule les pics 3 bandes (Graves <250Hz, Médiums, Aigus >2800Hz) en une seule passe IIR.
+   */
+  static _compute3BandPeaks(mono, sampleRate, numBins) {
+    const lowArr = new Uint8Array(numBins);
+    const midArr = new Uint8Array(numBins);
+    const highArr = new Uint8Array(numBins);
+    const totalArr = new Uint8Array(numBins);
+
+    const len = mono.length;
+    const samplesPerBin = len / numBins;
+
+    // 1st-order IIR filter coefficients
+    const dt = 1 / sampleRate;
+    const rcLow = 1 / (2 * Math.PI * 240);
+    const alphaLow = dt / (rcLow + dt);
+
+    const rcHigh = 1 / (2 * Math.PI * 2600);
+    const alphaHigh = rcHigh / (rcHigh + dt);
+
+    let lp = 0;
+    let hp = 0;
+    let prevX = 0;
+
+    let maxLow = 0.001;
+    let maxMid = 0.001;
+    let maxHigh = 0.001;
+    let maxTotal = 0.001;
+
+    const rawLow = new Float32Array(numBins);
+    const rawMid = new Float32Array(numBins);
+    const rawHigh = new Float32Array(numBins);
+    const rawTotal = new Float32Array(numBins);
+
+    for (let b = 0; b < numBins; b++) {
+      const start = Math.floor(b * samplesPerBin);
+      const end = Math.min(len, Math.floor((b + 1) * samplesPerBin));
+      let pLow = 0;
+      let pMid = 0;
+      let pHigh = 0;
+      let pTot = 0;
+
+      // Stride 2 if bin is large for extra speed while preserving transients
+      const step = end - start > 512 ? 2 : 1;
+      for (let i = start; i < end; i += step) {
+        const x = mono[i];
+        lp += alphaLow * (x - lp);
+        hp = alphaHigh * (hp + x - prevX);
+        prevX = x;
+        const mid = x - lp - hp;
+
+        const aL = Math.abs(lp);
+        const aM = Math.abs(mid);
+        const aH = Math.abs(hp);
+        const aT = Math.abs(x);
+
+        if (aL > pLow) pLow = aL;
+        if (aM > pMid) pMid = aM;
+        if (aH > pHigh) pHigh = aH;
+        if (aT > pTot) pTot = aT;
+      }
+
+      rawLow[b] = pLow;
+      rawMid[b] = pMid;
+      rawHigh[b] = pHigh;
+      rawTotal[b] = pTot;
+
+      if (pLow > maxLow) maxLow = pLow;
+      if (pMid > maxMid) maxMid = pMid;
+      if (pHigh > maxHigh) maxHigh = pHigh;
+      if (pTot > maxTotal) maxTotal = pTot;
+    }
+
+    // Normalize with slight compression curve so quiet parts stay legible
+    const invL = 255 / maxLow;
+    const invM = 255 / maxMid;
+    const invH = 255 / maxHigh;
+    const invT = 255 / maxTotal;
+
+    for (let b = 0; b < numBins; b++) {
+      lowArr[b] = Math.min(255, Math.round(rawLow[b] * invL));
+      midArr[b] = Math.min(255, Math.round(rawMid[b] * invM));
+      highArr[b] = Math.min(255, Math.round(rawHigh[b] * invH));
+      totalArr[b] = Math.min(255, Math.round(rawTotal[b] * invT));
+    }
+
+    return { low: lowArr, mid: midArr, high: highArr, total: totalArr, length: numBins };
+  }
+
+  static _downsamplePeaks(detail, targetBins) {
+    const srcLen = detail.length;
+    const low = new Uint8Array(targetBins);
+    const mid = new Uint8Array(targetBins);
+    const high = new Uint8Array(targetBins);
+    const total = new Uint8Array(targetBins);
+
+    const ratio = srcLen / targetBins;
+    for (let i = 0; i < targetBins; i++) {
+      const s = Math.floor(i * ratio);
+      const e = Math.min(srcLen, Math.max(s + 1, Math.floor((i + 1) * ratio)));
+      let mL = 0, mM = 0, mH = 0, mT = 0;
+      for (let j = s; j < e; j++) {
+        if (detail.low[j] > mL) mL = detail.low[j];
+        if (detail.mid[j] > mM) mM = detail.mid[j];
+        if (detail.high[j] > mH) mH = detail.high[j];
+        if (detail.total[j] > mT) mT = detail.total[j];
+      }
+      low[i] = mL;
+      mid[i] = mM;
+      high[i] = mH;
+      total[i] = mT;
+    }
+    return { low, mid, high, total, length: targetBins };
+  }
+
+  /**
+   * Détection BPM robuste via enveloppe d'énergie basse fréquence + autocorrélation.
+   */
+  static _detectBpmAndPhase(mono, sampleRate) {
+    // Analyze up to 60 seconds from the middle/beginning of the track
+    const maxSamples = Math.min(mono.length, sampleRate * 75);
+    const startSample = mono.length > sampleRate * 90 ? Math.floor(sampleRate * 15) : 0;
+    const endSample = Math.min(mono.length, startSample + maxSamples);
+    const analyzeLen = endSample - startSample;
+
+    if (analyzeLen < sampleRate * 3) {
+      return { bpm: 120.0, firstBeat: 0 };
+    }
+
+    // Build onset energy envelope at envRate = 100 Hz (10ms frames)
+    const envRate = 100;
+    const hop = Math.max(1, Math.floor(sampleRate / envRate));
+    const numFrames = Math.floor(analyzeLen / hop);
+    const env = new Float32Array(numFrames);
+
+    // Emphasize kick/bass transients with a simple 180Hz lowpass + fullband mix
+    const dt = 1 / sampleRate;
+    const rc = 1 / (2 * Math.PI * 180);
+    const alpha = dt / (rc + dt);
+    let lp = 0;
+
+    for (let f = 0; f < numFrames; f++) {
+      let sumSq = 0;
+      const base = startSample + f * hop;
+      for (let j = 0; j < hop; j += 2) {
+        const s = mono[base + j];
+        lp += alpha * (s - lp);
+        const weighted = lp * 1.8 + s * 0.4;
+        sumSq += weighted * weighted;
+      }
+      env[f] = Math.sqrt(sumSq / (hop * 0.5));
+    }
+
+    // Half-wave rectified onset strength function
+    const onset = new Float32Array(numFrames);
+    for (let f = 1; f < numFrames; f++) {
+      const diff = env[f] - env[f - 1];
+      onset[f] = diff > 0 ? diff : 0;
+    }
+
+    // Normalize onset
+    let mean = 0;
+    for (let f = 0; f < numFrames; f++) mean += onset[f];
+    mean /= numFrames;
+    if (mean < 1e-6) return { bpm: 120.0, firstBeat: 0 };
+    for (let f = 0; f < numFrames; f++) {
+      onset[f] = Math.max(0, onset[f] - mean * 0.5);
+    }
+
+    // Autocorrelation over BPM range 75..175
+    const minLag = Math.floor((60 / 175) * envRate); // ~34 frames
+    const maxLag = Math.ceil((60 / 75) * envRate);   // ~80 frames
+    const scores = new Float32Array(maxLag + 2);
+
+    let bestLag = Math.round((60 / 124) * envRate);
+    let bestScore = -1;
+
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let corr = 0;
+      const limit = numFrames - lag;
+      for (let i = 0; i < limit; i++) {
+        corr += onset[i] * onset[i + lag];
+      }
+      // Also reinforce harmonic at 2*lag (2 beats) to prefer true beat period
+      if (lag * 2 < numFrames) {
+        let corr2 = 0;
+        const limit2 = numFrames - lag * 2;
+        for (let i = 0; i < limit2; i++) {
+          corr2 += onset[i] * onset[i + lag * 2];
+        }
+        corr += corr2 * 0.5;
+      }
+      // Gentle perceptual prior centered around 122 BPM
+      const candidateBpm = (60 * envRate) / lag;
+      const prior = 0.85 + 0.15 * Math.exp(-Math.pow((candidateBpm - 122) / 36, 2));
+      const score = (corr / limit) * prior;
+      scores[lag] = score;
+      if (score > bestScore) {
+        bestScore = score;
+        bestLag = lag;
+      }
+    }
+
+    // Parabolic interpolation around bestLag for sub-frame precision
+    let refinedLag = bestLag;
+    if (bestLag > minLag && bestLag < maxLag) {
+      const y1 = scores[bestLag - 1];
+      const y2 = scores[bestLag];
+      const y3 = scores[bestLag + 1];
+      const denom = y1 - 2 * y2 + y3;
+      if (Math.abs(denom) > 1e-9) {
+        const delta = 0.5 * (y1 - y3) / denom;
+        if (Math.abs(delta) < 1) {
+          refinedLag = bestLag + delta;
+        }
+      }
+    }
+
+    let bpm = (60 * envRate) / refinedLag;
+    // Normalize into comfortable DJ range (80..165 BPM)
+    while (bpm < 80) bpm *= 2;
+    while (bpm > 168) bpm /= 2;
+
+    // Estimate firstBeat phase offset using onset comb filter
+    const beatFrames = (60 / bpm) * envRate;
+    const steps = Math.max(10, Math.round(beatFrames));
+    let bestPhase = 0;
+    let bestPhaseScore = -1;
+
+    for (let p = 0; p < steps; p++) {
+      let s = 0;
+      for (let idx = p; idx < numFrames; idx += beatFrames) {
+        const fi = Math.round(idx);
+        if (fi < numFrames) s += onset[fi];
+      }
+      if (s > bestPhaseScore) {
+        bestPhaseScore = s;
+        bestPhase = p;
+      }
+    }
+
+    const absBeatTime = (startSample / sampleRate) + (bestPhase / envRate);
+    const beatSec = 60 / bpm;
+    const firstBeat = absBeatTime % beatSec;
+
+    return {
+      bpm: Math.round(bpm * 10) / 10,
+      firstBeat: Number.isFinite(firstBeat) ? firstBeat : 0,
+    };
+  }
+}

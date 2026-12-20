@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# User local audio files dropped into tracks/ (keep README.txt)
+tracks/*
+!tracks/README.txt
+
+# Recorded DJ mixes
+MixDeck-Session-*.webm
+MixDeck-Session-*.wav
+mixdeck-rekordbox.xml

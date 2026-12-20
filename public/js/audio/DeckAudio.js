@@ -1,0 +1,902 @@
+/**
+ * DeckAudio — Moteur audio complet d'une platine DJ (Platine A ou B).
+ * Gère la lecture, le pitch/tempo, le scratch (avant & arrière), le mode CUE CDJ,
+ * les 8 Hot Cues, les boucles synchronisées au BPM, l'EQ 3 bandes + Kill,
+ * le filtre Color FX (LPF/HPF), le niveau PFL (casque) et l'analyseur VU.
+ */
+
+export const HOT_CUE_COLORS = [
+  '#ff3b5c', '#ff9100', '#ffd600', '#00e676',
+  '#00e5ff', '#2979ff', '#b388ff', '#ff4081',
+];
+
+export class DeckAudio {
+  constructor(id, audioCtx, masterBus, cueBus, fxSendBus) {
+    this.id = id;
+    this.ctx = audioCtx;
+
+    // Audio buffers & track metadata
+    this.buffer = null;
+    this.reversedBuffer = null;
+    this.trackMeta = null;
+    this.analysis = null;
+
+    // Playback state
+    this.isPlaying = false;
+    this.source = null;
+    this.direction = 1; // 1 = forward, -1 = reverse
+    this.reverseHold = false;
+
+    // Drift-free timeline anchor
+    this.anchorCtxTime = 0;
+    this.anchorTrackTime = 0;
+    this.pausedTime = 0;
+
+    // Tempo / Pitch / Scratch
+    this.pitchPercent = 0;     // -range..+range (e.g., -8..+8)
+    this.pitchRange = 8;       // 8, 16, or 50 (%)
+    this.nudgeOffset = 0;      // temporary pitch bend (-0.08..+0.08)
+    this.scratching = false;
+    this.scratchVelocity = 0;  // signed playback rate during scratch
+    this.wasPlayingBeforeScratch = false;
+    this.vinylBrake = false;   // optional smooth stop
+
+    // Cue & Hot Cues
+    this.cuePoint = 0;
+    this.cuePreviewing = false;
+    this.hotCues = new Array(8).fill(null); // { time, color }
+
+    // Loop state
+    this.loopActive = false;
+    this.loopStart = 0;
+    this.loopEnd = 0;
+    this.loopBeats = 4;
+
+    // Tap tempo history
+    this._tapTimes = [];
+
+    // Mixer channel parameters
+    this.trim = 1.0;
+    this.eqValues = { low: 0, mid: 0, high: 0 };
+    this.eqKills = { low: false, mid: false, high: false };
+    this.filterValue = 0; // -1 (LPF) .. 0 (OFF) .. +1 (HPF)
+    this.channelFader = 0.85;
+    this.crossfaderGainVal = 1.0;
+    this.pflActive = false;
+    this.fxSendActive = false;
+
+    // Build Web Audio graph
+    this._buildGraph(masterBus, cueBus, fxSendBus);
+  }
+
+  _buildGraph(masterBus, cueBus, fxSendBus) {
+    const c = this.ctx;
+
+    // Source anti-click gain
+    this.sourceGain = c.createGain();
+    this.sourceGain.gain.value = 1.0;
+
+    // Trim / Gain
+    this.trimGain = c.createGain();
+    this.trimGain.gain.value = this.trim;
+
+    // 3-band EQ
+    this.eqLow = c.createBiquadFilter();
+    this.eqLow.type = 'lowshelf';
+    this.eqLow.frequency.value = 250;
+    this.eqLow.gain.value = 0;
+
+    this.eqMid = c.createBiquadFilter();
+    this.eqMid.type = 'peaking';
+    this.eqMid.frequency.value = 1100;
+    this.eqMid.Q.value = 0.85;
+    this.eqMid.gain.value = 0;
+
+    this.eqHigh = c.createBiquadFilter();
+    this.eqHigh.type = 'highshelf';
+    this.eqHigh.frequency.value = 3400;
+    this.eqHigh.gain.value = 0;
+
+    // Color FX Filter (bipolar LPF / HPF)
+    this.colorFilter = c.createBiquadFilter();
+    this.colorFilter.type = 'lowpass';
+    this.colorFilter.frequency.value = 22000;
+    this.colorFilter.Q.value = 0.7;
+
+    // Channel VU Analyser (post-EQ, pre-fader like Pioneer DJM)
+    this.analyser = c.createAnalyser();
+    this.analyser.fftSize = 512;
+    this.analyser.smoothingTimeConstant = 0.75;
+    this._vuData = new Float32Array(this.analyser.fftSize);
+
+    // PFL (Headphone Cue) Tap (pre-fader!)
+    this.pflGain = c.createGain();
+    this.pflGain.gain.value = 0;
+
+    // Channel Volume Fader
+    this.faderGain = c.createGain();
+    this.faderGain.gain.value = this.channelFader;
+
+    // Crossfader Gain
+    this.xfaderGain = c.createGain();
+    this.xfaderGain.gain.value = this.crossfaderGainVal;
+
+    // FX Send Tap (post-fader, post-crossfader so FX matches mix)
+    this.fxSendGain = c.createGain();
+    this.fxSendGain.gain.value = 0;
+
+    // Dry bus to master (can be ducked slightly if needed, or parallel send)
+    this.sourceGain.connect(this.trimGain);
+    this.trimGain.connect(this.eqLow);
+    this.eqLow.connect(this.eqMid);
+    this.eqMid.connect(this.eqHigh);
+    this.eqHigh.connect(this.colorFilter);
+
+    // Taps after Color Filter
+    this.colorFilter.connect(this.analyser);
+    this.colorFilter.connect(this.pflGain);
+    this.pflGain.connect(cueBus);
+
+    // Main path
+    this.colorFilter.connect(this.faderGain);
+    this.faderGain.connect(this.xfaderGain);
+    this.xfaderGain.connect(masterBus);
+
+    // FX Send tap
+    this.xfaderGain.connect(this.fxSendGain);
+    this.fxSendGain.connect(fxSendBus);
+  }
+
+  /**
+   * Charge un nouvel AudioBuffer + métadonnées + analyse sur la platine.
+   * Restaure aussi les Hot Cues, Memory Cues et Boucles (ex: depuis Rekordbox).
+   */
+  loadTrack(audioBuffer, analysis, meta, presetCues = null) {
+    this.stopSource();
+    this.isPlaying = false;
+    this.cuePreviewing = false;
+    this.loopActive = false;
+    this.loopStart = 0;
+    this.loopEnd = 0;
+    this.reverseHold = false;
+    this.direction = 1;
+
+    this.buffer = audioBuffer;
+    this.reversedBuffer = this._createReversedBuffer(audioBuffer);
+    this.analysis = analysis;
+    this.trackMeta = meta;
+
+    this.hotCues = new Array(8).fill(null);
+
+    // Restore preset Rekordbox Hot Cues (A..H) if provided
+    if (presetCues && Array.isArray(presetCues.hotCues)) {
+      for (let i = 0; i < 8; i++) {
+        const hc = presetCues.hotCues[i];
+        if (hc && typeof hc.time === 'number' && hc.time >= 0 && hc.time < audioBuffer.duration) {
+          this.hotCues[i] = {
+            time: hc.time,
+            end: (typeof hc.end === 'number' && hc.end > hc.time) ? hc.end : null,
+            color: hc.color || HOT_CUE_COLORS[i],
+            name: hc.name || '',
+          };
+        }
+      }
+    }
+
+    // Restore saved Rekordbox loop (ready for RELOOP)
+    if (presetCues && Array.isArray(presetCues.loops) && presetCues.loops.length > 0) {
+      const lp = presetCues.loops[0];
+      if (typeof lp.time === 'number' && typeof lp.end === 'number' && lp.end > lp.time && lp.end <= audioBuffer.duration) {
+        this.loopStart = lp.time;
+        this.loopEnd = lp.end;
+      }
+    }
+
+    // Set initial Cue Point to first Rekordbox Memory Cue if available, else firstBeat
+    let initialCue = analysis.firstBeat || 0;
+    if (presetCues && Array.isArray(presetCues.memoryCues) && presetCues.memoryCues.length > 0) {
+      const mc = presetCues.memoryCues[0];
+      if (typeof mc.time === 'number' && mc.time >= 0 && mc.time < audioBuffer.duration) {
+        initialCue = mc.time;
+      }
+    }
+
+    this.cuePoint = initialCue;
+    this.pausedTime = initialCue;
+    this.anchorTrackTime = initialCue;
+  }
+
+  _createReversedBuffer(buf) {
+    const rev = this.ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const src = buf.getChannelData(ch);
+      const dst = rev.getChannelData(ch);
+      const len = src.length;
+      for (let i = 0; i < len; i++) {
+        dst[i] = src[len - 1 - i];
+      }
+    }
+    return rev;
+  }
+
+  get duration() {
+    return this.buffer ? this.buffer.duration : 0;
+  }
+
+  get baseBpm() {
+    return this.analysis ? this.analysis.bpm : 0;
+  }
+
+  get firstBeat() {
+    return this.analysis ? this.analysis.firstBeat : 0;
+  }
+
+  get pitchRatio() {
+    return Math.max(0.25, 1 + this.pitchPercent / 100 + this.nudgeOffset);
+  }
+
+  getEffectiveBpm() {
+    return this.baseBpm * this.pitchRatio;
+  }
+
+  /**
+   * Retourne la position exacte en secondes dans la piste.
+   */
+  getCurrentTime() {
+    if (!this.buffer) return 0;
+    if (!this.isPlaying) {
+      return Math.max(0, Math.min(this.duration, this.pausedTime));
+    }
+
+    const elapsed = Math.max(0, this.ctx.currentTime - this.anchorCtxTime);
+    const rate = this._activeSignedRate();
+    let t = this.anchorTrackTime + elapsed * rate;
+
+    if (this.loopActive && rate > 0 && this.loopEnd > this.loopStart) {
+      const loopLen = this.loopEnd - this.loopStart;
+      if (t >= this.loopEnd) {
+        t = this.loopStart + ((t - this.loopStart) % loopLen);
+      }
+    }
+
+    if (t < 0) t = 0;
+    if (t > this.duration) t = this.duration;
+    return t;
+  }
+
+  _activeSignedRate() {
+    if (this.scratching) {
+      return this.scratchVelocity;
+    }
+    const dir = this.reverseHold ? -1 : 1;
+    return dir * this.pitchRatio;
+  }
+
+  /**
+   * Snapshot l'ancre temporelle avant toute modification de vitesse ou direction.
+   */
+  _commitAnchor() {
+    if (!this.buffer) return;
+    if (this.isPlaying) {
+      this.anchorTrackTime = this.getCurrentTime();
+      this.anchorCtxTime = this.ctx.currentTime;
+    } else {
+      this.anchorTrackTime = this.pausedTime;
+      this.anchorCtxTime = this.ctx.currentTime;
+    }
+  }
+
+  /**
+   * Démarre un nouveau AudioBufferSourceNode à la position exacte.
+   */
+  _startSourceAt(trackTime, signedRate) {
+    this.stopSource();
+    if (!this.buffer) return;
+
+    const absRate = Math.abs(signedRate);
+    if (absRate < 0.015) {
+      // Virtually stopped (e.g., holding vinyl platter still)
+      this.anchorTrackTime = trackTime;
+      this.anchorCtxTime = this.ctx.currentTime;
+      this.isPlaying = true;
+      return;
+    }
+
+    const dir = signedRate >= 0 ? 1 : -1;
+    this.direction = dir;
+
+    const src = this.ctx.createBufferSource();
+    src.playbackRate.value = Math.min(4.0, Math.max(0.05, absRate));
+
+    let offset = Math.max(0, Math.min(this.duration - 0.005, trackTime));
+    if (dir === 1) {
+      src.buffer = this.buffer;
+      if (this.loopActive && this.loopEnd > this.loopStart && offset < this.loopEnd) {
+        src.loop = true;
+        src.loopStart = this.loopStart;
+        src.loopEnd = this.loopEnd;
+      }
+    } else {
+      src.buffer = this.reversedBuffer;
+      offset = Math.max(0, Math.min(this.duration - 0.005, this.duration - offset));
+    }
+
+    // Smooth 5ms anti-click fade in
+    const now = this.ctx.currentTime;
+    this.sourceGain.gain.cancelScheduledValues(now);
+    this.sourceGain.gain.setValueAtTime(0.001, now);
+    this.sourceGain.gain.linearRampToValueAtTime(1.0, now + 0.006);
+
+    src.connect(this.sourceGain);
+    src.onended = () => {
+      if (this.source === src && !this.scratching) {
+        // Reached natural end of track
+        const cur = this.getCurrentTime();
+        if ((this.direction === 1 && cur >= this.duration - 0.05) || (this.direction === -1 && cur <= 0.05)) {
+          this.source = null;
+          this.isPlaying = false;
+          this.pausedTime = this.direction === 1 ? this.duration : 0;
+          this.anchorTrackTime = this.pausedTime;
+        }
+      }
+    };
+
+    src.start(now, offset);
+    this.source = src;
+    this.anchorTrackTime = trackTime;
+    this.anchorCtxTime = now;
+    this.isPlaying = true;
+  }
+
+  stopSource() {
+    if (this.source) {
+      const old = this.source;
+      this.source = null;
+      try {
+        old.onended = null;
+        old.stop();
+        old.disconnect();
+      } catch (_) {}
+    }
+  }
+
+  // ==================== TRANSPORT ====================
+
+  play() {
+    if (!this.buffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+
+    // If latching from Cue Preview, just release preview lock
+    if (this.cuePreviewing && this.isPlaying) {
+      this.cuePreviewing = false;
+      return;
+    }
+
+    if (this.isPlaying) return;
+    if (this.pausedTime >= this.duration - 0.05) {
+      this.pausedTime = 0;
+    }
+    this._startSourceAt(this.pausedTime, this._activeSignedRate());
+  }
+
+  pause() {
+    if (!this.buffer) return;
+    if (!this.isPlaying) return;
+
+    this.cuePreviewing = false;
+    const nowPos = this.getCurrentTime();
+
+    if (this.vinylBrake && this.source) {
+      // Short authentic vinyl slowdown (~220ms)
+      const src = this.source;
+      const now = this.ctx.currentTime;
+      try {
+        src.playbackRate.cancelScheduledValues(now);
+        src.playbackRate.setValueAtTime(src.playbackRate.value, now);
+        src.playbackRate.exponentialRampToValueAtTime(0.05, now + 0.22);
+        this.sourceGain.gain.setValueAtTime(1.0, now);
+        this.sourceGain.gain.linearRampToValueAtTime(0.001, now + 0.23);
+        src.stop(now + 0.24);
+      } catch (_) {}
+      this.source = null;
+      this.isPlaying = false;
+      this.pausedTime = Math.min(this.duration, nowPos + 0.08);
+      this.anchorTrackTime = this.pausedTime;
+      return;
+    }
+
+    this.pausedTime = nowPos;
+    this.anchorTrackTime = nowPos;
+    this.isPlaying = false;
+    this.stopSource();
+  }
+
+  togglePlay() {
+    if (this.isPlaying && !this.cuePreviewing) {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
+
+  seek(timeSec) {
+    if (!this.buffer) return;
+    const clamped = Math.max(0, Math.min(this.duration - 0.01, timeSec));
+    if (this.isPlaying) {
+      this._startSourceAt(clamped, this._activeSignedRate());
+    } else {
+      this.pausedTime = clamped;
+      this.anchorTrackTime = clamped;
+    }
+  }
+
+  /**
+   * Comportement CUE authentique Pioneer CDJ :
+   * - En lecture : stop et retour instantané au Cue Point
+   * - En pause hors Cue : définit le nouveau Cue Point ici
+   * - En pause sur le Cue : lecture temporaire tant que le bouton reste enfoncé
+   */
+  cueDown() {
+    if (!this.buffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+
+    if (this.isPlaying && !this.cuePreviewing) {
+      this.pause();
+      this.pausedTime = this.cuePoint;
+      this.anchorTrackTime = this.cuePoint;
+      return;
+    }
+
+    const cur = this.getCurrentTime();
+    if (Math.abs(cur - this.cuePoint) > 0.08) {
+      this.cuePoint = cur;
+      this.pausedTime = cur;
+      this.anchorTrackTime = cur;
+    } else {
+      this.cuePreviewing = true;
+      this._startSourceAt(this.cuePoint, this._activeSignedRate());
+    }
+  }
+
+  cueUp() {
+    if (this.cuePreviewing) {
+      this.cuePreviewing = false;
+      this.isPlaying = false;
+      this.stopSource();
+      this.pausedTime = this.cuePoint;
+      this.anchorTrackTime = this.cuePoint;
+    }
+  }
+
+  // ==================== HOT CUES ====================
+
+  triggerHotCue(index) {
+    if (!this.buffer || index < 0 || index >= 8) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+
+    const hc = this.hotCues[index];
+    if (!hc) {
+      // Set new Hot Cue at current position
+      this.hotCues[index] = {
+        time: this.getCurrentTime(),
+        color: HOT_CUE_COLORS[index],
+      };
+    } else {
+      // Jump to Hot Cue (and activate loop if it is a Hot Loop from Rekordbox!)
+      this.cuePreviewing = false;
+      if (hc.end && hc.end > hc.time + 0.05 && hc.end <= this.duration) {
+        this.loopStart = hc.time;
+        this.loopEnd = hc.end;
+        this.loopActive = true;
+        if (this.baseBpm) {
+          this.loopBeats = Math.round(((hc.end - hc.time) / (60 / this.baseBpm)) * 4) / 4;
+        }
+      }
+      if (this.isPlaying) {
+        this._startSourceAt(hc.time, this._activeSignedRate());
+      } else {
+        this.pausedTime = hc.time;
+        this._startSourceAt(hc.time, this._activeSignedRate());
+      }
+    }
+  }
+
+  clearHotCue(index) {
+    if (index >= 0 && index < 8) {
+      this.hotCues[index] = null;
+    }
+  }
+
+  // ==================== PITCH / TEMPO / SYNC ====================
+
+  setPitchPercent(percent) {
+    const clamped = Math.max(-this.pitchRange, Math.min(this.pitchRange, percent));
+    this._commitAnchor();
+    this.pitchPercent = clamped;
+    this._applyLiveRate();
+  }
+
+  setPitchRange(range) {
+    this.pitchRange = range;
+    this.setPitchPercent(this.pitchPercent);
+  }
+
+  setNudge(offset) {
+    this._commitAnchor();
+    this.nudgeOffset = offset;
+    this._applyLiveRate();
+  }
+
+  _applyLiveRate() {
+    if (!this.isPlaying || this.scratching) return;
+    if (this.source) {
+      const rate = Math.abs(this._activeSignedRate());
+      this.source.playbackRate.setTargetAtTime(Math.min(4, Math.max(0.05, rate)), this.ctx.currentTime, 0.008);
+    }
+  }
+
+  /**
+   * Synchronise le BPM et optionnellement la phase du beat sur l'autre platine.
+   */
+  syncTo(otherDeck, alignPhase = true) {
+    if (!this.buffer || !otherDeck.buffer || !this.baseBpm || !otherDeck.baseBpm) return;
+    const targetBpm = otherDeck.getEffectiveBpm();
+    const neededRatio = targetBpm / this.baseBpm;
+    let neededPercent = (neededRatio - 1) * 100;
+
+    // Auto-expand pitch range if needed so sync actually reaches target BPM
+    if (Math.abs(neededPercent) > this.pitchRange) {
+      this.pitchRange = Math.abs(neededPercent) <= 16 ? 16 : 50;
+    }
+    neededPercent = Math.max(-this.pitchRange, Math.min(this.pitchRange, neededPercent));
+    this.setPitchPercent(neededPercent);
+
+    // Align beat phase seamlessly if both are playing
+    if (alignPhase && this.isPlaying && otherDeck.isPlaying) {
+      const myPhase = this.getBeatPhase();
+      const targetPhase = otherDeck.getBeatPhase();
+      let phaseDiff = targetPhase - myPhase;
+      if (phaseDiff > 0.5) phaseDiff -= 1;
+      if (phaseDiff < -0.5) phaseDiff += 1;
+
+      const beatDur = 60 / this.baseBpm;
+      const newTime = this.getCurrentTime() + phaseDiff * beatDur;
+      if (newTime >= 0 && newTime < this.duration) {
+        this.seek(newTime);
+      }
+    }
+  }
+
+  /**
+   * Retourne la phase du beat courant dans [0, 1).
+   */
+  getBeatPhase() {
+    if (!this.baseBpm) return 0;
+    const beatSec = 60 / this.baseBpm;
+    const rel = this.getCurrentTime() - this.firstBeat;
+    const mod = ((rel % beatSec) + beatSec) % beatSec;
+    return mod / beatSec;
+  }
+
+  /**
+   * Retourne { bar, beat, phrase } pour l'affichage rythmique.
+   */
+  getBarBeat() {
+    if (!this.baseBpm) return { bar: 1, beat: 1, phraseBar: 1 };
+    const beatSec = 60 / this.baseBpm;
+    const totalBeats = Math.max(0, Math.floor((this.getCurrentTime() - this.firstBeat) / beatSec));
+    const beat = (totalBeats % 4) + 1;
+    const bar = Math.floor(totalBeats / 4) + 1;
+    const phraseBar = ((bar - 1) % 8) + 1;
+    return { bar, beat, phraseBar };
+  }
+
+  halfBpm() {
+    if (!this.analysis) return;
+    if (this.analysis.bpm > 60) {
+      this.analysis.bpm = Math.round((this.analysis.bpm / 2) * 10) / 10;
+    }
+  }
+
+  doubleBpm() {
+    if (!this.analysis) return;
+    if (this.analysis.bpm < 240) {
+      this.analysis.bpm = Math.round((this.analysis.bpm * 2) * 10) / 10;
+    }
+  }
+
+  tapBpm() {
+    if (!this.analysis) return null;
+    const now = performance.now();
+    if (this._tapTimes.length > 0 && now - this._tapTimes[this._tapTimes.length - 1] > 2200) {
+      this._tapTimes = [];
+    }
+    this._tapTimes.push(now);
+    if (this._tapTimes.length > 8) this._tapTimes.shift();
+
+    if (this._tapTimes.length >= 2) {
+      let sum = 0;
+      for (let i = 1; i < this._tapTimes.length; i++) {
+        sum += this._tapTimes[i] - this._tapTimes[i - 1];
+      }
+      const avgMs = sum / (this._tapTimes.length - 1);
+      const tappedEffBpm = 60000 / avgMs;
+      const newBaseBpm = tappedEffBpm / this.pitchRatio;
+      if (newBaseBpm >= 50 && newBaseBpm <= 240) {
+        this.analysis.bpm = Math.round(newBaseBpm * 10) / 10;
+        return this.analysis.bpm;
+      }
+    }
+    return this.analysis.bpm;
+  }
+
+  // ==================== SCRATCH & REVERSE ====================
+
+  setReverseHold(active) {
+    if (!this.buffer || this.reverseHold === active) return;
+    const cur = this.getCurrentTime();
+    this.reverseHold = active;
+    if (this.isPlaying) {
+      this._startSourceAt(cur, this._activeSignedRate());
+    }
+  }
+
+  startScratch() {
+    if (!this.buffer) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.wasPlayingBeforeScratch = this.isPlaying;
+    const cur = this.getCurrentTime();
+    this.scratching = true;
+    this.scratchVelocity = 0;
+    this.stopSource();
+    this.anchorTrackTime = cur;
+    this.anchorCtxTime = this.ctx.currentTime;
+    this.isPlaying = true;
+  }
+
+  updateScratch(velocityRate) {
+    if (!this.scratching || !this.buffer) return;
+    const cur = this.getCurrentTime();
+    const clamped = Math.max(-3.5, Math.min(3.5, velocityRate));
+    const prevSign = Math.sign(this.scratchVelocity);
+    const newSign = Math.sign(clamped);
+
+    this.scratchVelocity = clamped;
+
+    if (Math.abs(clamped) < 0.04) {
+      this.stopSource();
+      this.anchorTrackTime = cur;
+      this.anchorCtxTime = this.ctx.currentTime;
+      return;
+    }
+
+    if (!this.source || prevSign !== newSign) {
+      this._startSourceAt(cur, clamped);
+    } else {
+      this._commitAnchor();
+      this.source.playbackRate.setTargetAtTime(Math.abs(clamped), this.ctx.currentTime, 0.01);
+    }
+  }
+
+  endScratch() {
+    if (!this.scratching) return;
+    const cur = this.getCurrentTime();
+    this.scratching = false;
+    this.scratchVelocity = 0;
+
+    if (this.wasPlayingBeforeScratch) {
+      this._startSourceAt(cur, this._activeSignedRate());
+    } else {
+      this.stopSource();
+      this.isPlaying = false;
+      this.pausedTime = cur;
+      this.anchorTrackTime = cur;
+    }
+  }
+
+  // ==================== LOOPING ====================
+
+  setAutoLoop(beats) {
+    if (!this.buffer || !this.baseBpm) return;
+
+    // Toggle off if clicking same active auto-loop size
+    if (this.loopActive && Math.abs(this.loopBeats - beats) < 0.001) {
+      this.exitLoop();
+      return;
+    }
+
+    const cur = this.getCurrentTime();
+    const beatSec = 60 / this.baseBpm;
+    // Quantize start slightly to nearest 1/4 beat for tight loops
+    const rel = cur - this.firstBeat;
+    const qStep = beatSec * 0.25;
+    const quantizedStart = Math.max(0, this.firstBeat + Math.round(rel / qStep) * qStep);
+    const start = Math.abs(quantizedStart - cur) < 0.08 ? quantizedStart : cur;
+    const end = Math.min(this.duration - 0.02, start + beats * beatSec);
+
+    if (end - start < 0.04) return;
+
+    this.loopBeats = beats;
+    this.loopStart = start;
+    this.loopEnd = end;
+    this.loopActive = true;
+
+    if (this.isPlaying && !this.reverseHold) {
+      this._startSourceAt(Math.max(start, Math.min(cur, end - 0.01)), this._activeSignedRate());
+    }
+  }
+
+  setLoopIn() {
+    if (!this.buffer) return;
+    this.loopStart = this.getCurrentTime();
+    if (this.loopEnd <= this.loopStart) {
+      this.loopEnd = Math.min(this.duration, this.loopStart + (60 / (this.baseBpm || 120)) * 4);
+    }
+  }
+
+  setLoopOut() {
+    if (!this.buffer) return;
+    const cur = this.getCurrentTime();
+    if (cur <= this.loopStart + 0.05) return;
+    this.loopEnd = cur;
+    this.loopActive = true;
+    if (this.baseBpm) {
+      this.loopBeats = Math.round(((this.loopEnd - this.loopStart) / (60 / this.baseBpm)) * 4) / 4;
+    }
+    if (this.isPlaying && !this.reverseHold) {
+      this._startSourceAt(this.loopStart, this._activeSignedRate());
+    }
+  }
+
+  toggleReloop() {
+    if (!this.buffer) return;
+    if (this.loopActive) {
+      this.exitLoop();
+    } else if (this.loopEnd > this.loopStart + 0.05) {
+      this.loopActive = true;
+      if (this.isPlaying) {
+        const cur = this.getCurrentTime();
+        const pos = cur >= this.loopStart && cur < this.loopEnd ? cur : this.loopStart;
+        this._startSourceAt(pos, this._activeSignedRate());
+      }
+    }
+  }
+
+  exitLoop() {
+    if (!this.loopActive) return;
+    const cur = this.getCurrentTime();
+    this.loopActive = false;
+    if (this.isPlaying && this.source) {
+      this.anchorTrackTime = cur;
+      this.anchorCtxTime = this.ctx.currentTime;
+      this.source.loop = false;
+    }
+  }
+
+  halveLoop() {
+    if (!this.loopActive) return;
+    const len = this.loopEnd - this.loopStart;
+    if (len < 0.08) return;
+    this.loopEnd = this.loopStart + len * 0.5;
+    this.loopBeats *= 0.5;
+    if (this.isPlaying && !this.reverseHold) {
+      const cur = this.getCurrentTime();
+      const pos = cur >= this.loopEnd ? this.loopStart : cur;
+      this._startSourceAt(pos, this._activeSignedRate());
+    }
+  }
+
+  doubleLoop() {
+    if (!this.loopActive) return;
+    const len = this.loopEnd - this.loopStart;
+    const newEnd = Math.min(this.duration - 0.02, this.loopStart + len * 2);
+    if (newEnd <= this.loopEnd) return;
+    this.loopEnd = newEnd;
+    this.loopBeats *= 2;
+    if (this.isPlaying && this.source && !this.reverseHold) {
+      const cur = this.getCurrentTime();
+      this._startSourceAt(cur, this._activeSignedRate());
+    }
+  }
+
+  // ==================== MIXER / EQ / FILTER ====================
+
+  setTrim(norm0to1) {
+    // 0..1 maps to 0..2.0 (0.5 = unity 1.0)
+    this.trim = norm0to1 * 2.0;
+    this.trimGain.gain.setTargetAtTime(this.trim, this.ctx.currentTime, 0.015);
+  }
+
+  setEq(band, valMinus1To1) {
+    this.eqValues[band] = Math.max(-1, Math.min(1, valMinus1To1));
+    this._applyEqBand(band);
+  }
+
+  setEqKill(band, killed) {
+    this.eqKills[band] = Boolean(killed);
+    this._applyEqBand(band);
+  }
+
+  _applyEqBand(band) {
+    const node = band === 'low' ? this.eqLow : band === 'mid' ? this.eqMid : this.eqHigh;
+    const v = this.eqValues[band];
+    const killed = this.eqKills[band];
+    let db;
+    if (killed || v <= -0.97) {
+      db = -42; // Strong DJ isolator cut
+    } else if (v < 0) {
+      db = v * 28; // Smooth attenuation down to -28dB
+    } else {
+      db = v * 12; // Musical boost up to +12dB
+    }
+    node.gain.setTargetAtTime(db, this.ctx.currentTime, 0.015);
+  }
+
+  /**
+   * Filtre Color FX bipolaire :
+   * -1..0 = Low-Pass Filter (20kHz -> 130Hz)
+   *  0    = Bypass (neutre)
+   *  0..+1 = High-Pass Filter (20Hz -> 7200Hz)
+   */
+  setFilter(valMinus1To1) {
+    const v = Math.max(-1, Math.min(1, valMinus1To1));
+    this.filterValue = v;
+    const now = this.ctx.currentTime;
+
+    if (Math.abs(v) < 0.03) {
+      this.colorFilter.type = 'lowpass';
+      this.colorFilter.frequency.setTargetAtTime(22000, now, 0.02);
+      this.colorFilter.Q.setTargetAtTime(0.7, now, 0.02);
+    } else if (v < 0) {
+      const amount = -v; // 0..1
+      // Exponential frequency sweep 18000 Hz -> 140 Hz
+      const freq = 18000 * Math.pow(140 / 18000, amount);
+      this.colorFilter.type = 'lowpass';
+      this.colorFilter.frequency.setTargetAtTime(freq, now, 0.02);
+      this.colorFilter.Q.setTargetAtTime(0.8 + amount * 3.8, now, 0.02);
+    } else {
+      const amount = v; // 0..1
+      // Exponential frequency sweep 28 Hz -> 6800 Hz
+      const freq = 28 * Math.pow(6800 / 28, amount);
+      this.colorFilter.type = 'highpass';
+      this.colorFilter.frequency.setTargetAtTime(freq, now, 0.02);
+      this.colorFilter.Q.setTargetAtTime(0.8 + amount * 3.8, now, 0.02);
+    }
+  }
+
+  setChannelFader(val0to1) {
+    // Slightly curved audio fader taper for natural club control
+    this.channelFader = Math.max(0, Math.min(1, val0to1));
+    const gain = Math.pow(this.channelFader, 1.35);
+    this.faderGain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01);
+  }
+
+  setCrossfaderGain(g) {
+    this.crossfaderGainVal = g;
+    this.xfaderGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.008);
+  }
+
+  setPfl(active) {
+    this.pflActive = Boolean(active);
+    this.pflGain.gain.setTargetAtTime(this.pflActive ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
+  }
+
+  setFxSend(active) {
+    this.fxSendActive = Boolean(active);
+    this.fxSendGain.gain.setTargetAtTime(this.fxSendActive ? 1.0 : 0.0, this.ctx.currentTime, 0.015);
+  }
+
+  /**
+   * Niveau crête courant (0..1.2) pour le VU-mètre du canal.
+   */
+  getMeterLevel() {
+    if (!this.isPlaying) return 0;
+    this.analyser.getFloatTimeDomainData(this._vuData);
+    let peak = 0;
+    for (let i = 0; i < this._vuData.length; i += 2) {
+      const a = Math.abs(this._vuData[i]);
+      if (a > peak) peak = a;
+    }
+    return Math.min(1.2, peak * 1.15);
+  }
+}

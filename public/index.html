@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MixDeck Studio — Simulateur de Platines DJ</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app" class="dj-app">
+    <!-- ==================== TOP HEADER BAR ==================== -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">MIXDECK <span class="brand-accent">STUDIO</span></span>
+        <span class="brand-sub">SIMULATEUR DJ 2 PLATINES</span>
+      </div>
+
+      <!-- Beatmatch Phase Alignment Assistant -->
+      <div class="phase-assistant" id="phase-assistant" title="Indicateur d'alignement des temps entre la Platine A et la Platine B">
+        <span class="phase-label">PHASE A/B</span>
+        <div class="phase-track">
+          <div class="phase-center-line"></div>
+          <div class="phase-indicator" id="phase-indicator"></div>
+        </div>
+        <span class="phase-status" id="phase-status">EN ATTENTE</span>
+      </div>
+
+      <div class="topbar-controls">
+        <button id="btn-blind-mode" class="top-btn" title="Cache les BPM, la grille rythmique et désactive SYNC pour s'entraîner au calage purement à l'oreille">
+          <span class="btn-icon">🎧</span> Mode Aveugle
+        </button>
+        <button id="btn-record" class="top-btn rec-btn" title="Enregistrer votre mix Master en audio">
+          <span class="rec-dot"></span> <span id="rec-label">REC</span>
+        </button>
+        <button id="btn-help" class="top-btn primary-outline" title="Guide de mixage et raccourcis clavier">
+          <span>?</span> Guide &amp; Raccourcis
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== PARALLEL SCROLLING WAVEFORMS ==================== -->
+    <section class="parallel-wave-section">
+      <canvas id="parallel-waveform" class="parallel-canvas"></canvas>
+      <div class="wave-zoom-controls">
+        <button id="btn-zoom-out" class="mini-icon-btn" title="Dézoomer la forme d'onde">−</button>
+        <button id="btn-zoom-in" class="mini-icon-btn" title="Zoomer la forme d'onde">+</button>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN DJ CONSOLE (DECK A | MIXER | DECK B) ==================== -->
+    <main class="console-grid">
+      <!-- ==================== PLATINE A ==================== -->
+      <section class="deck deck-a" id="deck-a" data-deck="A">
+        <div class="deck-drop-overlay">Déposez votre morceau sur la Platine A</div>
+
+        <div class="deck-header">
+          <div class="deck-title-block">
+            <span class="deck-badge badge-a">A</span>
+            <div class="track-titles">
+              <div class="track-title" id="a-title">Aucune piste chargée</div>
+              <div class="track-subtitle" id="a-artist">Choisissez une piste dans le bac ou glissez un MP3/WAV</div>
+            </div>
+          </div>
+          <div class="deck-readouts">
+            <div class="readout-box">
+              <span class="readout-label">TEMPS</span>
+              <span class="readout-val mono" id="a-time">00:00.0</span>
+              <span class="readout-sub mono" id="a-remain">-00:00</span>
+            </div>
+            <div class="readout-box">
+              <span class="readout-label">MESURE</span>
+              <span class="readout-val mono" id="a-barbeat">1.1</span>
+              <span class="readout-sub mono" id="a-key">—</span>
+            </div>
+            <div class="readout-box bpm-box">
+              <span class="readout-label">BPM</span>
+              <span class="readout-val mono accent-a" id="a-bpm">---.-</span>
+              <span class="readout-sub mono" id="a-pitch-val">+0.00%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Overview Waveform A -->
+        <div class="overview-wrap">
+          <canvas id="overview-a" class="overview-canvas"></canvas>
+        </div>
+
+        <!-- Deck A Body: Pitch Fader (outer left) + Jog Wheel & Controls -->
+        <div class="deck-body deck-body-a">
+          <!-- Pitch Column -->
+          <div class="pitch-column">
+            <div class="pitch-top-btns">
+              <button class="micro-btn" id="a-pitch-range" title="Plage du fader de pitch (±8%, ±16%, ±50%)">±8%</button>
+              <button class="micro-btn" id="a-pitch-reset" title="Remettre le tempo à 0%">0%</button>
+            </div>
+            <div class="pitch-slider-wrap">
+              <span class="pitch-sign">−</span>
+              <input type="range" id="a-pitch" class="pitch-fader" min="-8" max="8" step="0.02" value="0" />
+              <span class="pitch-sign">+</span>
+            </div>
+            <div class="nudge-btns">
+              <button class="micro-btn nudge-btn" id="a-nudge-minus" title="Ralentir temporairement (Pitch Bend −)">−BEND</button>
+              <button class="micro-btn nudge-btn" id="a-nudge-plus" title="Accélérer temporairement (Pitch Bend +)">+BEND</button>
+            </div>
+          </div>
+
+          <!-- Platter & Transport Column -->
+          <div class="platter-column">
+            <div class="deck-mode-strip">
+              <button class="mode-pill active" id="a-vinyl-btn" title="Mode Vinyle : toucher le plateau pour scratcher">VINYL</button>
+              <button class="mode-pill" id="a-brake-btn" title="Effet frein vinyle à la pause">BRAKE</button>
+              <button class="mode-pill" id="a-rev-btn" title="Maintenir pour lire à l'envers (Censor)">REV</button>
+              <div class="bpm-tools">
+                <button class="micro-btn" id="a-bpm-half" title="Diviser le BPM par 2">÷2</button>
+                <button class="micro-btn" id="a-bpm-double" title="Multiplier le BPM par 2">×2</button>
+                <button class="micro-btn" id="a-bpm-tap" title="Taper le tempo manuellement">TAP</button>
+              </div>
+            </div>
+
+            <div class="jog-container">
+              <canvas id="jog-a" class="jog-canvas"></canvas>
+            </div>
+
+            <!-- Transport Row -->
+            <div class="transport-row">
+              <button class="transport-btn cue-btn" id="a-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche D)">CUE</button>
+              <button class="transport-btn play-btn" id="a-play" title="PLAY / PAUSE (Touche F)">
+                <span class="play-icon">▶</span>
+              </button>
+              <button class="transport-btn sync-btn" id="a-sync" title="Synchronise le BPM et la phase sur la Platine B (Touche S)">SYNC</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loop Controls -->
+        <div class="loop-section">
+          <span class="section-tag">BOUCLE</span>
+          <div class="loop-beats-group" data-deck="A">
+            <button class="loop-btn" data-beats="0.25">¼</button>
+            <button class="loop-btn" data-beats="0.5">½</button>
+            <button class="loop-btn" data-beats="1">1</button>
+            <button class="loop-btn" data-beats="2">2</button>
+            <button class="loop-btn" data-beats="4">4</button>
+            <button class="loop-btn" data-beats="8">8</button>
+          </div>
+          <div class="loop-manual-group">
+            <button class="loop-btn" id="a-loop-in" title="Début de boucle manuel">IN</button>
+            <button class="loop-btn" id="a-loop-out" title="Fin de boucle manuel">OUT</button>
+            <button class="loop-btn" id="a-loop-reloop" title="Activer / Quitter la boucle">EXIT</button>
+            <button class="loop-btn" id="a-loop-half" title="Diviser la boucle par 2">÷2</button>
+            <button class="loop-btn" id="a-loop-double" title="Doubler la boucle">×2</button>
+          </div>
+        </div>
+
+        <!-- 8 Hot Cue Pads -->
+        <div class="hotcues-section">
+          <div class="hotcues-header">
+            <span class="section-tag">HOT CUES</span>
+            <span class="hotcues-hint">Clic : poser / sauter · Clic droit : effacer</span>
+          </div>
+          <div class="hotcue-grid" id="a-hotcues">
+            <button class="hotcue-pad" data-index="0"><span>1</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="1"><span>2</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="2"><span>3</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="3"><span>4</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="4"><span>5</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="5"><span>6</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="6"><span>7</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="7"><span>8</span><small>--:--</small></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CENTER 2-CHANNEL DJM MIXER ==================== -->
+      <section class="mixer" id="mixer">
+        <!-- Beat FX Rack -->
+        <div class="fx-rack">
+          <div class="fx-header">
+            <span class="section-tag">BEAT FX</span>
+            <select id="fx-type" class="fx-select" title="Choisir l'effet audio">
+              <option value="echo">ECHO (Delay BPM)</option>
+              <option value="reverb">REVERB (Hall)</option>
+              <option value="flanger">FLANGER</option>
+              <option value="bitcrush">BITCRUSHER</option>
+              <option value="autofilter">AUTO-FILTER</option>
+            </select>
+            <div class="fx-targets">
+              <button class="fx-target-btn" data-target="A">A</button>
+              <button class="fx-target-btn active" data-target="MST">MST</button>
+              <button class="fx-target-btn" data-target="B">B</button>
+            </div>
+          </div>
+          <div class="fx-controls-row">
+            <div class="fx-beats">
+              <button class="fx-beat-btn" data-beats="0.25">¼</button>
+              <button class="fx-beat-btn active" data-beats="0.5">½</button>
+              <button class="fx-beat-btn" data-beats="0.75">¾</button>
+              <button class="fx-beat-btn" data-beats="1">1</button>
+              <button class="fx-beat-btn" data-beats="2">2</button>
+            </div>
+            <div id="knob-fx-level"></div>
+            <button id="btn-fx-on" class="fx-on-btn" title="Activer / Couper l'effet (Touche E)">ON</button>
+          </div>
+        </div>
+
+        <!-- Mixer 3-Column Strip: CH A | MASTER & PFL | CH B -->
+        <div class="mixer-channels">
+          <!-- Channel A Strip -->
+          <div class="channel-strip ch-a">
+            <div class="ch-label accent-a">CH A</div>
+            <div id="knob-a-trim"></div>
+
+            <div class="eq-row">
+              <div id="knob-a-high"></div>
+              <button class="kill-btn" data-deck="A" data-band="high" title="Couper les Aigus (Kill)">K</button>
+            </div>
+            <div class="eq-row">
+              <div id="knob-a-mid"></div>
+              <button class="kill-btn" data-deck="A" data-band="mid" title="Couper les Médiums (Kill)">K</button>
+            </div>
+            <div class="eq-row">
+              <div id="knob-a-low"></div>
+              <button class="kill-btn" data-deck="A" data-band="low" title="Couper les Basses (Kill)">K</button>
+            </div>
+
+            <div class="filter-wrap">
+              <div id="knob-a-filter"></div>
+            </div>
+
+            <button class="pfl-btn" id="a-pfl" title="Pré-écoute Casque Platine A (PFL)">🎧 CUE A</button>
+
+            <div class="fader-meter-row">
+              <div class="ch-fader-wrap">
+                <input type="range" id="a-fader" class="ch-fader" min="0" max="1" step="0.01" value="0.85" />
+              </div>
+              <div id="vu-a"></div>
+            </div>
+          </div>
+
+          <!-- Center Master & Headphone Monitoring Column -->
+          <div class="center-strip">
+            <div class="ch-label">MASTER</div>
+            <div id="knob-master"></div>
+
+            <div class="master-vu-pair">
+              <div id="vu-master-l"></div>
+              <div id="vu-master-r"></div>
+            </div>
+
+            <div class="phones-block">
+              <span class="section-tag">CASQUE</span>
+              <div id="knob-cue-mix"></div>
+              <div id="knob-cue-vol"></div>
+              <button id="btn-split-mono" class="split-btn" title="Split Mono : Master à gauche, Pré-écoute Cue à droite (pour câble splitter DJ)">SPLIT</button>
+            </div>
+          </div>
+
+          <!-- Channel B Strip -->
+          <div class="channel-strip ch-b">
+            <div class="ch-label accent-b">CH B</div>
+            <div id="knob-b-trim"></div>
+
+            <div class="eq-row">
+              <button class="kill-btn" data-deck="B" data-band="high" title="Couper les Aigus (Kill)">K</button>
+              <div id="knob-b-high"></div>
+            </div>
+            <div class="eq-row">
+              <button class="kill-btn" data-deck="B" data-band="mid" title="Couper les Médiums (Kill)">K</button>
+              <div id="knob-b-mid"></div>
+            </div>
+            <div class="eq-row">
+              <button class="kill-btn" data-deck="B" data-band="low" title="Couper les Basses (Kill)">K</button>
+              <div id="knob-b-low"></div>
+            </div>
+
+            <div class="filter-wrap">
+              <div id="knob-b-filter"></div>
+            </div>
+
+            <button class="pfl-btn" id="b-pfl" title="Pré-écoute Casque Platine B (PFL)">🎧 CUE B</button>
+
+            <div class="fader-meter-row">
+              <div id="vu-b"></div>
+              <div class="ch-fader-wrap">
+                <input type="range" id="b-fader" class="ch-fader" min="0" max="1" step="0.01" value="0.85" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sampler Pads -->
+        <div class="sampler-bar">
+          <span class="section-tag">FX PADS</span>
+          <button class="sample-pad" data-sample="airhorn">HORN</button>
+          <button class="sample-pad" data-sample="riser">RISER</button>
+          <button class="sample-pad" data-sample="subdrop">DROP</button>
+          <button class="sample-pad" data-sample="laser">LASER</button>
+        </div>
+
+        <!-- Crossfader Section -->
+        <div class="crossfader-section">
+          <div class="xfader-top">
+            <span class="xf-side accent-a">A</span>
+            <div class="xf-curves">
+              <button class="micro-btn active" data-curve="mix" title="Courbe douce (Equal Power) idéale pour les transitions">MIX</button>
+              <button class="micro-btn" data-curve="linear" title="Courbe linéaire">LIN</button>
+              <button class="micro-btn" data-curve="scratch" title="Coupure franche pour le scratch">CUT</button>
+              <button class="micro-btn" id="xf-reverse" title="Inverser le sens du crossfader (Hamster)">REV</button>
+            </div>
+            <span class="xf-side accent-b">B</span>
+          </div>
+          <div class="xfader-slider-wrap">
+            <input type="range" id="crossfader" class="crossfader-input" min="-1" max="1" step="0.01" value="0" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PLATINE B ==================== -->
+      <section class="deck deck-b" id="deck-b" data-deck="B">
+        <div class="deck-drop-overlay">Déposez votre morceau sur la Platine B</div>
+
+        <div class="deck-header">
+          <div class="deck-title-block">
+            <span class="deck-badge badge-b">B</span>
+            <div class="track-titles">
+              <div class="track-title" id="b-title">Aucune piste chargée</div>
+              <div class="track-subtitle" id="b-artist">Choisissez une piste dans le bac ou glissez un MP3/WAV</div>
+            </div>
+          </div>
+          <div class="deck-readouts">
+            <div class="readout-box">
+              <span class="readout-label">TEMPS</span>
+              <span class="readout-val mono" id="b-time">00:00.0</span>
+              <span class="readout-sub mono" id="b-remain">-00:00</span>
+            </div>
+            <div class="readout-box">
+              <span class="readout-label">MESURE</span>
+              <span class="readout-val mono" id="b-barbeat">1.1</span>
+              <span class="readout-sub mono" id="b-key">—</span>
+            </div>
+            <div class="readout-box bpm-box">
+              <span class="readout-label">BPM</span>
+              <span class="readout-val mono accent-b" id="b-bpm">---.-</span>
+              <span class="readout-sub mono" id="b-pitch-val">+0.00%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Overview Waveform B -->
+        <div class="overview-wrap">
+          <canvas id="overview-b" class="overview-canvas"></canvas>
+        </div>
+
+        <!-- Deck B Body: Jog Wheel (inner left) + Pitch Fader (outer right) -->
+        <div class="deck-body deck-body-b">
+          <!-- Platter & Transport Column -->
+          <div class="platter-column">
+            <div class="deck-mode-strip">
+              <button class="mode-pill active" id="b-vinyl-btn" title="Mode Vinyle : toucher le plateau pour scratcher">VINYL</button>
+              <button class="mode-pill" id="b-brake-btn" title="Effet frein vinyle à la pause">BRAKE</button>
+              <button class="mode-pill" id="b-rev-btn" title="Maintenir pour lire à l'envers (Censor)">REV</button>
+              <div class="bpm-tools">
+                <button class="micro-btn" id="b-bpm-half" title="Diviser le BPM par 2">÷2</button>
+                <button class="micro-btn" id="b-bpm-double" title="Multiplier le BPM par 2">×2</button>
+                <button class="micro-btn" id="b-bpm-tap" title="Taper le tempo manuellement">TAP</button>
+              </div>
+            </div>
+
+            <div class="jog-container">
+              <canvas id="jog-b" class="jog-canvas"></canvas>
+            </div>
+
+            <!-- Transport Row -->
+            <div class="transport-row">
+              <button class="transport-btn cue-btn" id="b-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche K)">CUE</button>
+              <button class="transport-btn play-btn" id="b-play" title="PLAY / PAUSE (Touche J)">
+                <span class="play-icon">▶</span>
+              </button>
+              <button class="transport-btn sync-btn" id="b-sync" title="Synchronise le BPM et la phase sur la Platine A (Touche L)">SYNC</button>
+            </div>
+          </div>
+
+          <!-- Pitch Column -->
+          <div class="pitch-column">
+            <div class="pitch-top-btns">
+              <button class="micro-btn" id="b-pitch-range" title="Plage du fader de pitch (±8%, ±16%, ±50%)">±8%</button>
+              <button class="micro-btn" id="b-pitch-reset" title="Remettre le tempo à 0%">0%</button>
+            </div>
+            <div class="pitch-slider-wrap">
+              <span class="pitch-sign">−</span>
+              <input type="range" id="b-pitch" class="pitch-fader" min="-8" max="8" step="0.02" value="0" />
+              <span class="pitch-sign">+</span>
+            </div>
+            <div class="nudge-btns">
+              <button class="micro-btn nudge-btn" id="b-nudge-minus" title="Ralentir temporairement (Pitch Bend −)">−BEND</button>
+              <button class="micro-btn nudge-btn" id="b-nudge-plus" title="Accélérer temporairement (Pitch Bend +)">+BEND</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loop Controls -->
+        <div class="loop-section">
+          <span class="section-tag">BOUCLE</span>
+          <div class="loop-beats-group" data-deck="B">
+            <button class="loop-btn" data-beats="0.25">¼</button>
+            <button class="loop-btn" data-beats="0.5">½</button>
+            <button class="loop-btn" data-beats="1">1</button>
+            <button class="loop-btn" data-beats="2">2</button>
+            <button class="loop-btn" data-beats="4">4</button>
+            <button class="loop-btn" data-beats="8">8</button>
+          </div>
+          <div class="loop-manual-group">
+            <button class="loop-btn" id="b-loop-in" title="Début de boucle manuel">IN</button>
+            <button class="loop-btn" id="b-loop-out" title="Fin de boucle manuel">OUT</button>
+            <button class="loop-btn" id="b-loop-reloop" title="Activer / Quitter la boucle">EXIT</button>
+            <button class="loop-btn" id="b-loop-half" title="Diviser la boucle par 2">÷2</button>
+            <button class="loop-btn" id="b-loop-double" title="Doubler la boucle">×2</button>
+          </div>
+        </div>
+
+        <!-- 8 Hot Cue Pads -->
+        <div class="hotcues-section">
+          <div class="hotcues-header">
+            <span class="section-tag">HOT CUES</span>
+            <span class="hotcues-hint">Clic : poser / sauter · Clic droit : effacer</span>
+          </div>
+          <div class="hotcue-grid" id="b-hotcues">
+            <button class="hotcue-pad" data-index="0"><span>1</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="1"><span>2</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="2"><span>3</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="3"><span>4</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="4"><span>5</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="5"><span>6</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="6"><span>7</span><small>--:--</small></button>
+            <button class="hotcue-pad" data-index="7"><span>8</span><small>--:--</small></button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== LIBRARY / CRATE SECTION ==================== -->
+    <section class="library-section" id="library-section">
+      <div class="library-toolbar">
+        <div class="lib-left">
+          <span class="lib-title">BAC À DISQUES</span>
+          <div class="lib-filters">
+            <button class="lib-filter-btn active" data-filter="all">Tout</button>
+            <button class="lib-filter-btn" data-filter="demo">Studio (6)</button>
+            <button class="lib-filter-btn" data-filter="usb_rb">USB / Rekordbox</button>
+            <button class="lib-filter-btn" data-filter="local">Locaux</button>
+          </div>
+          <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox ou dossier USB">
+            <option value="all">Toutes les playlists</option>
+          </select>
+        </div>
+        <div class="lib-right">
+          <input type="search" id="library-search" class="lib-search" placeholder="Rechercher titre, genre, BPM…" />
+          <input type="file" id="library-file-input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aiff,.aif,.aifc" multiple hidden />
+          <input type="file" id="library-folder-input" webkitdirectory directory multiple hidden />
+          <input type="file" id="rekordbox-xml-input" accept=".xml,application/xml,text/xml" hidden />
+          <button id="btn-usb-rekordbox" class="usb-rb-btn" title="Ouvrir une clé USB, une bibliothèque Rekordbox (CDJ / Plus) ou importer/exporter rekordbox.xml">🔌 USB / Rekordbox</button>
+          <button id="btn-import-files" class="import-btn" title="Importer des fichiers audio (MP3, WAV, AIFF, FLAC, M4A, OGG)">+ Fichiers</button>
+        </div>
+      </div>
+
+      <div class="library-table-wrap">
+        <table class="library-table">
+          <thead>
+            <tr>
+              <th>Titre / Artiste</th>
+              <th>Genre</th>
+              <th>BPM</th>
+              <th>Tonalité</th>
+              <th>Durée</th>
+              <th class="col-actions-head">Charger sur Platine</th>
+            </tr>
+          </thead>
+          <tbody id="library-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- ==================== USB & REKORDBOX MODAL ==================== -->
+    <div id="usb-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <h2>🔌 Clé USB &amp; Compatibilité Rekordbox (CDJ / Plus / XML / AIFF)</h2>
+          <button id="btn-close-usb" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <div id="usb-scan-status" class="usb-status hidden"></div>
+
+          <!-- Section 1: Auto-detected USB Drives -->
+          <div class="usb-panel">
+            <div class="usb-panel-head">
+              <h3>1. Clés USB détectées automatiquement</h3>
+              <button id="btn-refresh-usb" class="micro-btn">↻ Actualiser</button>
+            </div>
+            <p class="usb-desc">
+              Lit automatiquement les clés USB <strong>Rekordbox Device Library</strong> (<code>export.pdb</code>),
+              <strong>Device Library Plus</strong> (<code>exportLibrary.db</code> + <code>USBANLZ</code>),
+              les clés audio classiques et les fichiers <strong>.AIFF / .WAV / .MP3 / .FLAC</strong>.
+            </p>
+            <div id="usb-drives-list" class="usb-drives-list"></div>
+          </div>
+
+          <!-- Section 2: Manual Path or Browser Folder -->
+          <div class="usb-panel">
+            <h3>2. Ouvrir un dossier ou un chemin de clé USB</h3>
+            <div class="usb-path-row">
+              <input type="text" id="usb-manual-path" class="usb-path-input mono" placeholder="Ex : /media/arthur/MA_CLE_DJ ou ~/Musique" />
+              <button id="btn-scan-manual-path" class="import-btn">Scanner le chemin</button>
+              <button id="btn-usb-browser-folder" class="top-btn" title="Sélectionner un dossier ou une clé USB via l'explorateur du système">📁 Parcourir…</button>
+            </div>
+          </div>
+
+          <!-- Section 3: Rekordbox XML Import & Export -->
+          <div class="usb-panel">
+            <h3>3. Import &amp; Export Rekordbox XML</h3>
+            <p class="usb-desc">
+              Importez votre collection <code>rekordbox.xml</code> (Playlists, BPM, Tonalités, Beatgrids, Hot Cues A–H, Boucles)
+              ou exportez les Hot Cues et boucles préparés dans MixDeck Studio pour les réimporter dans Rekordbox.
+            </p>
+            <div class="usb-xml-actions">
+              <button id="btn-import-rb-xml" class="usb-rb-btn">📥 Importer rekordbox.xml</button>
+              <button id="btn-export-rb-xml" class="top-btn primary-outline">📤 Exporter vers rekordbox.xml</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== HELP & TRAINING GUIDE MODAL ==================== -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Guide d'Entraînement DJ &amp; Raccourcis Clavier</h2>
+          <button id="btn-close-help" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="guide-grid">
+            <div class="guide-col">
+              <h3>Réussir votre première transition en 5 étapes</h3>
+              <ol class="dj-steps">
+                <li><strong>Lancez la Platine A</strong> (touche <kbd>F</kbd>) avec le fader A monté et le crossfader à gauche ou au centre.</li>
+                <li><strong>Préparez la Platine B</strong> : baissez son fader de volume, activez <strong>🎧 CUE B</strong>, et alignez son BPM sur A avec le <em>Pitch Fader</em> (ou cliquez <strong>SYNC</strong> pour débuter).</li>
+                <li><strong>Lancez B sur le 1er temps</strong> d'une phrase de 8 mesures (repères rouges sur la waveform). Utilisez la bordure du Jog Wheel ou <code>±BEND</code> pour caler parfaitement les kicks.</li>
+                <li><strong>L'échange des basses (Bass Swap)</strong> : coupez les graves de B (<code>LOW</code> à gauche ou bouton <code>K</code>), montez progressivement le fader B, puis au début de la mesure suivante, remettez les basses de B à midi tout en coupant celles de A !</li>
+                <li><strong>Sortez A en douceur</strong> avec le <em>Filtre (HPF)</em> ou un peu d'<em>Echo</em>, puis descendez le fader A. Activez le <strong>Mode Aveugle</strong> quand vous êtes à l'aise pour vous entraîner 100% à l'oreille !</li>
+              </ol>
+            </div>
+            <div class="guide-col">
+              <h3>Raccourcis Clavier (compatibles AZERTY &amp; QWERTY)</h3>
+              <table class="shortcut-table">
+                <tbody>
+                  <tr><td><kbd>F</kbd> / <kbd>J</kbd></td><td>Play / Pause (Platine A / B)</td></tr>
+                  <tr><td><kbd>D</kbd> / <kbd>K</kbd></td><td>CUE (maintenir pour pré-écoute A / B)</td></tr>
+                  <tr><td><kbd>S</kbd> / <kbd>L</kbd></td><td>SYNC BPM &amp; Phase (A / B)</td></tr>
+                  <tr><td><kbd>C</kbd> / <kbd>V</kbd></td><td>Pitch Bend − / + Platine A</td></tr>
+                  <tr><td><kbd>B</kbd> / <kbd>N</kbd></td><td>Pitch Bend − / + Platine B</td></tr>
+                  <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Hot Cues 1–4 (Platine A) · <kbd>Shift</kbd>+chiffre efface</td></tr>
+                  <tr><td><kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd></td><td>Hot Cues 1–4 (Platine B) · <kbd>Shift</kbd>+chiffre efface</td></tr>
+                  <tr><td><kbd>R</kbd> / <kbd>U</kbd></td><td>Auto-Loop 4 temps ON/OFF (A / B)</td></tr>
+                  <tr><td><kbd>E</kbd></td><td>Activer / Couper le Beat FX</td></tr>
+                  <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Déplacer le Crossfader vers A / B</td></tr>
+                  <tr><td><kbd>↑</kbd></td><td>Recentrer le Crossfader</td></tr>
+                </tbody>
+              </table>
+              <p class="tip-note"><strong>Astuce potentiomètres :</strong> glissez verticalement sur un bouton rotatif (ou utilisez la molette). <em>Double-clic</em> = retour au centre (0 dB). Maintenez <kbd>Shift</kbd> pour un réglage ultra-précis.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
