@@ -219,8 +219,8 @@ html, body {
 .top-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 4px;
+  padding: 5px 8px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
   background: #1a2133;
@@ -228,6 +228,7 @@ html, body {
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s;
 }
 
@@ -467,16 +468,31 @@ html, body {
   cursor: pointer;
 }
 
-/* Deck Body (Pitch + Jog Wheel) */
+/* Deck Body (Transport + Jog Wheel + Pitch — positioned authentically per hardware model) */
 .deck-body {
   display: grid;
-  gap: 10px;
-  align-items: center;
+  gap: 8px;
+  align-items: stretch;
   flex: 1;
 }
 
-.deck-body-a { grid-template-columns: 76px minmax(0, 1fr); }
-.deck-body-b { grid-template-columns: minmax(0, 1fr) 76px; }
+.deck-body .transport-row { grid-area: transport; }
+.deck-body .platter-column { grid-area: platter; }
+.deck-body .pitch-column { grid-area: pitch; }
+
+.deck-body-a {
+  grid-template-columns: 74px minmax(0, 1fr);
+  grid-template-areas:
+    "pitch platter"
+    "transport transport";
+}
+
+.deck-body-b {
+  grid-template-columns: minmax(0, 1fr) 74px;
+  grid-template-areas:
+    "platter pitch"
+    "transport transport";
+}
 
 /* Pitch Fader Column */
 .pitch-column {
@@ -570,6 +586,7 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  height: 100%;
   gap: 8px;
 }
 
@@ -870,6 +887,7 @@ html, body {
 .jog-container {
   width: 204px;
   height: 204px;
+  margin: auto 0;
   display: grid;
   place-items: center;
 }
@@ -2298,8 +2316,105 @@ body.show-key-badges .key-hint-badge {
 }
 
 /* ============================================================================
-   DECK MODELS / PRESETS (Minimaliste -> Club -> Performance -> Pro Studio)
+   DECK MODELS / PRESETS — AUTHENTIC PHYSICAL HARDWARE BUTTON PLACEMENT
    ============================================================================ */
+
+/* --- SHARED AUTHENTIC PIONEER HARDWARE LAYOUT (DDJ-200, DDJ-FLX4/400, CDJ-3000) ---
+   • Loop IN/OUT/Auto-Loop placé AU-DESSUS du Jog Wheel (style CDJ/DDJ)
+   • Boutons ronds CUE (orange) au-dessus de PLAY/PAUSE (vert) en BAS À GAUCHE du Jog Wheel
+   • Pitch Fader TOUJOURS À DROITE sur Platine A ET Platine B (asymétrie club Pioneer)
+   • Hot Cues Performance Pads directement sous le plateau */
+.dj-app[data-deck-model="minimal"] .deck-header,
+.dj-app[data-deck-model="club"] .deck-header,
+.dj-app[data-deck-model="pro"] .deck-header { order: 1; }
+
+.dj-app[data-deck-model="minimal"] .overview-wrap,
+.dj-app[data-deck-model="club"] .overview-wrap,
+.dj-app[data-deck-model="pro"] .overview-wrap { order: 2; }
+
+.dj-app[data-deck-model="minimal"] .loop-section,
+.dj-app[data-deck-model="club"] .loop-section,
+.dj-app[data-deck-model="pro"] .loop-section { order: 3; }
+
+.dj-app[data-deck-model="minimal"] .deck-body,
+.dj-app[data-deck-model="club"] .deck-body,
+.dj-app[data-deck-model="pro"] .deck-body {
+  order: 4;
+  grid-template-columns: 68px minmax(0, 1fr) 74px;
+  grid-template-areas: "transport platter pitch";
+  align-items: stretch;
+}
+
+.dj-app[data-deck-model="minimal"] .hotcues-section,
+.dj-app[data-deck-model="club"] .hotcues-section,
+.dj-app[data-deck-model="pro"] .hotcues-section { order: 5; }
+
+.dj-app[data-deck-model="pro"] .jump-section { order: 6; }
+.dj-app[data-deck-model="pro"] .stems-section { order: 7; }
+
+/* Pioneer Circular CUE (top) + PLAY/PAUSE (bottom) at bottom-left of Jog Wheel */
+.dj-app[data-deck-model="minimal"] .transport-row,
+.dj-app[data-deck-model="club"] .transport-row,
+.dj-app[data-deck-model="pro"] .transport-row {
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 4px 0;
+}
+
+.dj-app[data-deck-model="minimal"] .sync-btn,
+.dj-app[data-deck-model="club"] .sync-btn,
+.dj-app[data-deck-model="pro"] .sync-btn {
+  order: 1;
+  margin-bottom: auto;
+  width: 58px;
+  height: 26px;
+  border-radius: 5px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+}
+
+.dj-app[data-deck-model="minimal"] .cue-btn,
+.dj-app[data-deck-model="club"] .cue-btn,
+.dj-app[data-deck-model="pro"] .cue-btn {
+  order: 2;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border-width: 2.5px;
+  font-size: 11px;
+  background: radial-gradient(circle at 35% 30%, #2d3548 0%, #151a26 70%, #0b0e16 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.14), 0 0 0 2px rgba(255, 145, 0, 0.2), 0 4px 10px rgba(0, 0, 0, 0.65);
+}
+
+.dj-app[data-deck-model="minimal"] .play-btn,
+.dj-app[data-deck-model="club"] .play-btn,
+.dj-app[data-deck-model="pro"] .play-btn {
+  order: 3;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border-width: 2.5px;
+  font-size: 16px;
+  background: radial-gradient(circle at 35% 30%, #2d3548 0%, #151a26 70%, #0b0e16 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.14), 0 0 0 2px rgba(0, 230, 118, 0.2), 0 4px 10px rgba(0, 0, 0, 0.65);
+}
+
+.dj-app[data-deck-model="minimal"] .cue-btn.active,
+.dj-app[data-deck-model="club"] .cue-btn.active,
+.dj-app[data-deck-model="pro"] .cue-btn.active {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 145, 0, 0.45), rgba(255, 145, 0, 0.18));
+  box-shadow: 0 0 18px rgba(255, 145, 0, 0.65), inset 0 0 8px rgba(255, 145, 0, 0.45);
+}
+
+.dj-app[data-deck-model="minimal"] .play-btn.playing,
+.dj-app[data-deck-model="club"] .play-btn.playing,
+.dj-app[data-deck-model="pro"] .play-btn.playing {
+  background: radial-gradient(circle at 50% 45%, rgba(0, 230, 118, 0.4), rgba(0, 230, 118, 0.16));
+  box-shadow: 0 0 18px rgba(0, 230, 118, 0.65), inset 0 0 8px rgba(0, 230, 118, 0.45);
+}
 
 /* --- 1. PIONEER DDJ-200 (Minimaliste, épuré, grands Jog Wheels) --- */
 .dj-app[data-deck-model="minimal"] .console-grid {
@@ -2309,12 +2424,14 @@ body.show-key-badges .key-hint-badge {
 .dj-app[data-deck-model="minimal"] .deck {
   background: linear-gradient(180deg, #121722 0%, #0b0e16 100%);
   border-top-width: 3px;
+  padding: 12px 14px;
+  gap: 10px;
 }
 
 .dj-app[data-deck-model="minimal"] .jog-container,
 .dj-app[data-deck-model="minimal"] .jog-canvas {
-  width: 232px;
-  height: 232px;
+  width: 248px;
+  height: 248px;
 }
 
 .dj-app[data-deck-model="minimal"] .deck-mode-strip,
@@ -2335,21 +2452,11 @@ body.show-key-badges .key-hint-badge {
   display: none !important;
 }
 
-.dj-app[data-deck-model="minimal"] .deck {
-  padding: 12px 14px;
-  gap: 10px;
-}
-
-.dj-app[data-deck-model="minimal"] .transport-btn {
-  height: 48px;
-  font-size: 13px;
-}
-
 .dj-app[data-deck-model="minimal"] .mixer-channels {
   grid-template-columns: 1fr 64px 1fr;
 }
 
-/* --- 2. CLUB / SOIRÉE (Équilibré type DDJ-400 / FLX4 : 4 Hot Cues, Auto-Loop, Filter, FX) --- */
+/* --- 2. PIONEER DDJ-FLX4 / 400 (Club : Boucle en haut, CUE/PLAY ronds à gauche, Pitch à droite, 4 Pads en bas) --- */
 .dj-app[data-deck-model="club"] .jump-section,
 .dj-app[data-deck-model="club"] .stems-section,
 .dj-app[data-deck-model="club"] .sampler-bar,
@@ -2389,11 +2496,11 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="club"] .jog-container,
 .dj-app[data-deck-model="club"] .jog-canvas {
-  width: 214px;
-  height: 214px;
+  width: 232px;
+  height: 232px;
 }
 
-/* --- 3. TRAKTOR KONTROL S4 / DDJ-1000 (Performance, Stems, 8 Hot Cues, Beat Jump, Slip, Sampler) --- */
+/* --- 3. TRAKTOR KONTROL S4 / DDJ-1000 (Layout miroir Traktor : Stems & Boucles en haut, Pitch en miroir, Transport rectangulaire, Pads 2×4) --- */
 .dj-app[data-deck-model="performance"] .grid-shift-group,
 .dj-app[data-deck-model="performance"] #a-brake-btn,
 .dj-app[data-deck-model="performance"] #b-brake-btn,
@@ -2403,6 +2510,45 @@ body.show-key-badges .key-hint-badge {
 
 .dj-app[data-deck-model="performance"] .deck {
   background: linear-gradient(180deg, #10131e 0%, #080a10 100%);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="performance"] .deck-header { order: 1; }
+.dj-app[data-deck-model="performance"] .overview-wrap { order: 2; }
+.dj-app[data-deck-model="performance"] .stems-section { order: 3; }
+.dj-app[data-deck-model="performance"] .loop-section { order: 4; }
+.dj-app[data-deck-model="performance"] .jump-section { order: 5; }
+.dj-app[data-deck-model="performance"] .deck-body { order: 6; }
+.dj-app[data-deck-model="performance"] .hotcues-section { order: 7; }
+
+.dj-app[data-deck-model="performance"] .jog-container,
+.dj-app[data-deck-model="performance"] .jog-canvas {
+  width: 196px;
+  height: 196px;
+}
+
+.dj-app[data-deck-model="performance"] .transport-row {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dj-app[data-deck-model="performance"] .transport-btn {
+  flex: 1;
+  height: 36px;
+  border-radius: 5px;
+}
+
+.dj-app[data-deck-model="performance"] .sync-btn { order: 1; }
+.dj-app[data-deck-model="performance"] .cue-btn { order: 2; }
+.dj-app[data-deck-model="performance"] .play-btn { order: 3; }
+
+.dj-app[data-deck-model="performance"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.dj-app[data-deck-model="performance"] .hotcue-pad {
+  height: 30px;
 }
 
 .dj-app[data-deck-model="performance"] .deck-a {
@@ -2415,7 +2561,7 @@ body.show-key-badges .key-hint-badge {
   box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.3);
 }
 
-/* --- 4. PIONEER CDJ-3000 + DJM-900NXS2 (Standard Club Pro : 100 % des contrôles) --- */
+/* --- 4. PIONEER CDJ-3000 + DJM-900NXS2 (Standard Club Pro : Boucle en haut, CUE/PLAY ronds à gauche, Pitch à droite, Pads 2×4, 100 % des contrôles) --- */
 .dj-app[data-deck-model="pro"] .model-select {
   border-color: var(--amber);
   color: #ffd54f;
@@ -2424,11 +2570,136 @@ body.show-key-badges .key-hint-badge {
 .dj-app[data-deck-model="pro"] .deck {
   background: linear-gradient(180deg, #171b26 0%, #0c0f17 100%);
   border-color: rgba(203, 213, 225, 0.22);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="pro"] .jog-container,
+.dj-app[data-deck-model="pro"] .jog-canvas {
+  width: 196px;
+  height: 196px;
+}
+
+.dj-app[data-deck-model="pro"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.dj-app[data-deck-model="pro"] .hotcue-pad {
+  height: 30px;
 }
 
 .dj-app[data-deck-model="pro"] .mixer {
   border-color: rgba(255, 171, 0, 0.35);
   box-shadow: inset 0 1px 0 rgba(255, 171, 0, 0.16);
+}
+
+/* ============================================================================
+   USB-MIDI MODAL & LIVE MONITOR STYLES
+   ============================================================================ */
+.midi-open-btn.midi-connected {
+  border-color: var(--green);
+  background: rgba(0, 230, 118, 0.18);
+  color: #69f0ae;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.25);
+}
+
+.midi-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+
+.midi-devices-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.midi-devices-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.midi-device-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(0, 230, 118, 0.16);
+  border: 1px solid rgba(0, 230, 118, 0.5);
+  color: #b9f6ca;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.midi-device-empty {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.midi-monitor-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #080b13;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.midi-led-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #334155;
+  flex-shrink: 0;
+  transition: background 0.08s, box-shadow 0.08s;
+}
+
+.midi-led-dot.flash {
+  background: var(--green);
+  box-shadow: 0 0 10px var(--green);
+}
+
+.midi-monitor-val {
+  font-size: 11px;
+  color: var(--accent-a);
+}
+
+.midi-type-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.midi-type-button {
+  background: rgba(0, 229, 255, 0.16);
+  color: var(--accent-a);
+}
+
+.midi-type-cc {
+  background: rgba(255, 171, 0, 0.18);
+  color: #ffd54f;
+}
+
+.midi-type-jog {
+  background: rgba(179, 136, 255, 0.22);
+  color: #d8c2ff;
 }
 
 /* ============================================================================

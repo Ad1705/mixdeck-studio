@@ -15,6 +15,7 @@ import { WaveformRenderer } from './ui/WaveformRenderer.js';
 import { VUMeter } from './ui/VUMeter.js';
 import { LibraryUI } from './ui/LibraryUI.js';
 import { KeyBindingManager } from './ui/KeyBindingManager.js';
+import { MidiManager } from './ui/MidiManager.js';
 import { AcademyManager } from './ui/AcademyManager.js';
 
 class MixDeckApp {
@@ -89,6 +90,7 @@ class MixDeckApp {
     this._bindDeckModelSwitcher();
     this._bindDragAndDrop();
     this._bindKeyboard();
+    this._bindMidi();
 
     // Initialize Library Crate
     this.library = new LibraryUI(
@@ -2166,6 +2168,55 @@ class MixDeckApp {
   _bindKeyboard() {
     const sampleNames = ['airhorn', 'riser', 'subdrop', 'laser'];
 
+    this._triggerConsoleAction = (actionId, e, isUp) => {
+      if (actionId.startsWith('deckA.')) {
+        triggerDeckAction('A', actionId.slice(6), e || {}, isUp);
+        return;
+      }
+      if (actionId.startsWith('deckB.')) {
+        triggerDeckAction('B', actionId.slice(6), e || {}, isUp);
+        return;
+      }
+      if (isUp) return;
+
+      if (actionId === 'mixer.xf.left') {
+        const xf = document.getElementById('crossfader');
+        const next = Math.max(-1, parseFloat(xf.value) - 0.12);
+        xf.value = next;
+        this.engine.setCrossfader(next);
+      } else if (actionId === 'mixer.xf.right') {
+        const xf = document.getElementById('crossfader');
+        const next = Math.min(1, parseFloat(xf.value) + 0.12);
+        xf.value = next;
+        this.engine.setCrossfader(next);
+      } else if (actionId === 'mixer.xf.center') {
+        const xf = document.getElementById('crossfader');
+        xf.value = 0;
+        this.engine.setCrossfader(0);
+      } else if (actionId === 'mixer.fx.toggle') {
+        this.engine.resume();
+        const next = !this.engine.fxState.enabled;
+        this.engine.setFxParams({ enabled: next });
+        document.getElementById('btn-fx-on').classList.toggle('active', next);
+      } else if (actionId === 'mixer.automix') {
+        document.getElementById('btn-automix').click();
+      } else if (actionId === 'mixer.blind') {
+        document.getElementById('btn-blind-mode').click();
+      } else if (actionId.startsWith('sampler.')) {
+        const idx = parseInt(actionId.slice(8), 10);
+        const name = sampleNames[idx];
+        if (name) {
+          this.engine.resume();
+          this.engine.sampler.trigger(name);
+          const pad = document.querySelector(`.sample-pad[data-sample="${name}"]`);
+          if (pad) {
+            pad.classList.add('flash');
+            setTimeout(() => pad.classList.remove('flash'), 160);
+          }
+        }
+      }
+    };
+
     const triggerDeckAction = (deckId, sub, e, isUp) => {
       const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
       const other = deckId === 'A' ? this.engine.deckB : this.engine.deckA;
@@ -2288,58 +2339,167 @@ class MixDeckApp {
 
     this.keyManager = new KeyBindingManager(
       {
-        onDown: (actionId, e) => {
-          if (actionId.startsWith('deckA.')) {
-            triggerDeckAction('A', actionId.slice(6), e, false);
-          } else if (actionId.startsWith('deckB.')) {
-            triggerDeckAction('B', actionId.slice(6), e, false);
-          } else if (actionId === 'mixer.xf.left') {
-            const xf = document.getElementById('crossfader');
-            const next = Math.max(-1, parseFloat(xf.value) - 0.12);
-            xf.value = next;
-            this.engine.setCrossfader(next);
-          } else if (actionId === 'mixer.xf.right') {
-            const xf = document.getElementById('crossfader');
-            const next = Math.min(1, parseFloat(xf.value) + 0.12);
-            xf.value = next;
-            this.engine.setCrossfader(next);
-          } else if (actionId === 'mixer.xf.center') {
-            const xf = document.getElementById('crossfader');
-            xf.value = 0;
-            this.engine.setCrossfader(0);
-          } else if (actionId === 'mixer.fx.toggle') {
-            this.engine.resume();
-            const next = !this.engine.fxState.enabled;
-            this.engine.setFxParams({ enabled: next });
-            document.getElementById('btn-fx-on').classList.toggle('active', next);
-          } else if (actionId === 'mixer.automix') {
-            document.getElementById('btn-automix').click();
-          } else if (actionId === 'mixer.blind') {
-            document.getElementById('btn-blind-mode').click();
-          } else if (actionId.startsWith('sampler.')) {
-            const idx = parseInt(actionId.slice(8), 10);
-            const name = sampleNames[idx];
-            if (name) {
-              this.engine.resume();
-              this.engine.sampler.trigger(name);
-              const pad = document.querySelector(`.sample-pad[data-sample="${name}"]`);
-              if (pad) {
-                pad.classList.add('flash');
-                setTimeout(() => pad.classList.remove('flash'), 160);
-              }
+        onDown: (actionId, e) => this._triggerConsoleAction(actionId, e, false),
+        onUp: (actionId, e) => this._triggerConsoleAction(actionId, e, true),
+      },
+      (msg) => this.showToast(msg)
+    );
+  }
+
+  // ==================== USB-MIDI CONTROLLER SUPPORT ====================
+
+  _bindMidi() {
+    this._midiJogTouched = { A: false, B: false };
+    this._midiJogTimers = { A: null, B: null };
+
+    const centerDetent = (v, eps = 0.025) => (Math.abs(v) < eps ? 0 : v);
+
+    this.midiManager = new MidiManager(
+      {
+        onButton: (actionId, pressed) => {
+          this.engine.resume();
+
+          // Special handling for Jog Wheel platter touch (Vinyl Scratch)
+          if (actionId === 'deckA.jog.touch' || actionId === 'deckB.jog.touch') {
+            const deckId = actionId.startsWith('deckA') ? 'A' : 'B';
+            const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+            const jog = deckId === 'A' ? this.jogA : this.jogB;
+            if (pressed && jog.vinylMode && deck.buffer) {
+              this._midiJogTouched[deckId] = true;
+              deck.startScratch();
+            } else if (!pressed && this._midiJogTouched[deckId]) {
+              this._midiJogTouched[deckId] = false;
+              clearTimeout(this._midiJogTimers[deckId]);
+              deck.endScratch();
             }
+            return;
+          }
+
+          this._triggerConsoleAction(actionId, { shiftKey: false }, !pressed);
+        },
+
+        onCC: (actionId, norm01) => {
+          this.engine.resume();
+          const n = Math.max(0, Math.min(1, norm01));
+
+          if (actionId.startsWith('deckA.') || actionId.startsWith('deckB.')) {
+            const deckId = actionId.startsWith('deckA.') ? 'A' : 'B';
+            const p = deckId.toLowerCase();
+            const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+            const sub = actionId.slice(6);
+
+            if (sub === 'fader') {
+              const slider = document.getElementById(`${p}-fader`);
+              if (slider) slider.value = n.toFixed(3);
+              deck.setChannelFader(n);
+            } else if (sub === 'pitch') {
+              const pct = centerDetent((n * 2 - 1) * deck.pitchRange, 0.08);
+              deck.setPitchPercent(pct);
+              this._syncPitchUI(deckId);
+              this.engine.syncFxTempo();
+            } else if (sub === 'trim') {
+              this.knobs[`${p}-trim`]?.setValue(n, true);
+            } else if (sub === 'eq.high') {
+              this.knobs[`${p}-high`]?.setValue(centerDetent(n * 2 - 1, 0.03), true);
+            } else if (sub === 'eq.mid') {
+              this.knobs[`${p}-mid`]?.setValue(centerDetent(n * 2 - 1, 0.03), true);
+            } else if (sub === 'eq.low') {
+              this.knobs[`${p}-low`]?.setValue(centerDetent(n * 2 - 1, 0.03), true);
+            } else if (sub === 'filter') {
+              this.knobs[`${p}-filter`]?.setValue(centerDetent(n * 2 - 1, 0.035), true);
+            }
+            return;
+          }
+
+          if (actionId === 'mixer.crossfader') {
+            const v = centerDetent(n * 2 - 1, 0.02);
+            const xf = document.getElementById('crossfader');
+            if (xf) xf.value = v.toFixed(3);
+            this.engine.setCrossfader(v);
+          } else if (actionId === 'mixer.master') {
+            this.knobs.master?.setValue(n, true);
+          } else if (actionId === 'mixer.cueMix') {
+            this.knobs.cueMix?.setValue(n, true);
+          } else if (actionId === 'mixer.cueVol') {
+            this.knobs.cueVol?.setValue(n, true);
+          } else if (actionId === 'mixer.fx.level') {
+            this.knobs.fxLevel?.setValue(n, true);
           }
         },
-        onUp: (actionId, e) => {
-          if (actionId.startsWith('deckA.')) {
-            triggerDeckAction('A', actionId.slice(6), e, true);
-          } else if (actionId.startsWith('deckB.')) {
-            triggerDeckAction('B', actionId.slice(6), e, true);
+
+        onJog: (actionId, delta) => {
+          const deckId = actionId.startsWith('deckA') ? 'A' : 'B';
+          const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+          const jog = deckId === 'A' ? this.jogA : this.jogB;
+          if (!deck.buffer) return;
+
+          if (this._midiJogTouched[deckId] && jog.vinylMode) {
+            const rate = Math.max(-4, Math.min(4, delta * 0.35));
+            deck.updateScratch(rate);
+            jog.angle += delta * 0.045;
+            jog._lastDrawSig = '';
+            clearTimeout(this._midiJogTimers[deckId]);
+            this._midiJogTimers[deckId] = setTimeout(() => {
+              if (this._midiJogTouched[deckId]) deck.updateScratch(0);
+            }, 60);
+          } else {
+            const nudge = Math.max(-0.08, Math.min(0.08, delta * 0.012));
+            deck.setNudge(nudge);
+            clearTimeout(this._midiJogTimers[deckId]);
+            this._midiJogTimers[deckId] = setTimeout(() => {
+              deck.setNudge(0);
+            }, 85);
           }
         },
       },
       (msg) => this.showToast(msg)
     );
+  }
+
+  _syncMidiLeds() {
+    if (!this.midiManager || !this.midiManager.ledFeedback || this.midiManager.connectedOutputs.length === 0) return;
+    const dA = this.engine.deckA;
+    const dB = this.engine.deckB;
+    const syncedA = !this.blindMode && dB.buffer && dA.buffer && Math.abs(dA.getEffectiveBpm() - dB.getEffectiveBpm()) < 0.15;
+    const syncedB = syncedA;
+
+    const leds = {
+      'deckA.play': dA.isPlaying && !dA.cuePreviewing,
+      'deckA.cue': dA.cuePreviewing || Boolean(dA.buffer && !dA.isPlaying),
+      'deckA.sync': syncedA,
+      'deckA.pfl': dA.pflActive,
+      'deckA.loop.4': dA.loopActive && Math.abs(dA.loopBeats - 4) < 0.01,
+      'deckA.loop.exit': dA.loopActive,
+      'deckA.slip': dA.slipMode,
+      'deckA.quantize': dA.quantize,
+      'deckA.kill.low': dA.eqKills.low,
+      'deckA.stem.vocals': dA.stemEnabled.vocals,
+      'deckA.stem.drums': dA.stemEnabled.drums,
+      'deckA.stem.bass': dA.stemEnabled.bass,
+      'deckA.stem.other': dA.stemEnabled.other,
+
+      'deckB.play': dB.isPlaying && !dB.cuePreviewing,
+      'deckB.cue': dB.cuePreviewing || Boolean(dB.buffer && !dB.isPlaying),
+      'deckB.sync': syncedB,
+      'deckB.pfl': dB.pflActive,
+      'deckB.loop.4': dB.loopActive && Math.abs(dB.loopBeats - 4) < 0.01,
+      'deckB.loop.exit': dB.loopActive,
+      'deckB.slip': dB.slipMode,
+      'deckB.quantize': dB.quantize,
+      'deckB.kill.low': dB.eqKills.low,
+      'deckB.stem.vocals': dB.stemEnabled.vocals,
+      'deckB.stem.drums': dB.stemEnabled.drums,
+      'deckB.stem.bass': dB.stemEnabled.bass,
+      'deckB.stem.other': dB.stemEnabled.other,
+
+      'mixer.fx.toggle': this.engine.fxState.enabled,
+    };
+
+    for (let i = 0; i < 8; i++) {
+      leds[`deckA.hotcue.${i}`] = Boolean(dA.hotCues[i]);
+      leds[`deckB.hotcue.${i}`] = Boolean(dB.hotCues[i]);
+    }
+    this.midiManager.syncLeds(leds);
   }
 
   // ==================== 60 FPS RENDER LOOP ====================
@@ -2465,9 +2625,10 @@ class MixDeckApp {
       else refKey = dA.trackMeta?.key || dB.trackMeta?.key;
       this.library.setHarmonicReferenceKey(refKey);
 
-      // Setlist History & Auto-Mix
+      // Setlist History, Auto-Mix & Hardware MIDI LEDs
       this._tickSetlist(dtSec);
       this._tickAutoMix();
+      this._syncMidiLeds();
 
       requestAnimationFrame(tick);
     };

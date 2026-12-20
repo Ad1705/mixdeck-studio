@@ -45,6 +45,7 @@ export class JogWheel {
     this.dpr = dpr;
     this._rebuildStaticBase();
     this._lastDrawSig = '';
+    this.draw();
   }
 
   _rebuildStaticBase() {

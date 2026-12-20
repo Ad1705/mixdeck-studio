@@ -38,14 +38,17 @@
       </div>
 
       <div class="topbar-controls">
-        <button id="btn-blind-mode" class="top-btn" title="Cache les BPM, la grille rythmique et désactive SYNC pour s'entraîner au calage purement à l'oreille">
-          <span class="btn-icon">🎧</span> Mode Aveugle
+        <button id="btn-blind-mode" class="top-btn" title="Mode Aveugle : cache les BPM, la grille rythmique et désactive SYNC pour s'entraîner au calage purement à l'oreille">
+          <span class="btn-icon">🎧</span> Aveugle
         </button>
         <button id="btn-record" class="top-btn rec-btn" title="Enregistrer votre mix Master en audio">
           <span class="rec-dot"></span> <span id="rec-label">REC</span>
         </button>
         <button id="btn-setlist" class="top-btn" title="Historique des morceaux joués pendant votre session (exportable en .txt)">
           <span>📜</span> Setlist <span id="setlist-count" class="setlist-count">0</span>
+        </button>
+        <button id="btn-midi" class="top-btn midi-open-btn" title="Connecter un contrôleur DJ USB-MIDI (Pioneer DDJ-200 / DDJ-FLX4 / DDJ-400 / Hercules / Numark) + MIDI Learn 1 clic">
+          <span>🎹</span> MIDI
         </button>
         <button id="btn-keybindings" class="top-btn" title="Configurer les raccourcis clavier de chaque bouton (AZERTY par défaut)">
           <span>⌨️</span> Raccourcis
@@ -143,15 +146,15 @@
             <div class="jog-container">
               <canvas id="jog-a" class="jog-canvas"></canvas>
             </div>
+          </div>
 
-            <!-- Transport Row -->
-            <div class="transport-row">
-              <button class="transport-btn cue-btn" id="a-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche S)">CUE</button>
-              <button class="transport-btn play-btn" id="a-play" title="PLAY / PAUSE (Touche Q)">
-                <span class="play-icon">▶</span>
-              </button>
-              <button class="transport-btn sync-btn" id="a-sync" title="Synchronise le BPM et la phase sur la Platine B (Touche D)">SYNC</button>
-            </div>
+          <!-- Transport Controls (repositioned authentically per hardware model) -->
+          <div class="transport-row">
+            <button class="transport-btn cue-btn" id="a-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche S)">CUE</button>
+            <button class="transport-btn play-btn" id="a-play" title="PLAY / PAUSE (Touche Q)">
+              <span class="play-icon">▶</span>
+            </button>
+            <button class="transport-btn sync-btn" id="a-sync" title="Synchronise le BPM et la phase sur la Platine B (Touche D)">SYNC</button>
           </div>
         </div>
 
@@ -431,15 +434,15 @@
             <div class="jog-container">
               <canvas id="jog-b" class="jog-canvas"></canvas>
             </div>
+          </div>
 
-            <!-- Transport Row -->
-            <div class="transport-row">
-              <button class="transport-btn cue-btn" id="b-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche K)">CUE</button>
-              <button class="transport-btn play-btn" id="b-play" title="PLAY / PAUSE (Touche J)">
-                <span class="play-icon">▶</span>
-              </button>
-              <button class="transport-btn sync-btn" id="b-sync" title="Synchronise le BPM et la phase sur la Platine A (Touche L)">SYNC</button>
-            </div>
+          <!-- Transport Controls (repositioned authentically per hardware model) -->
+          <div class="transport-row">
+            <button class="transport-btn cue-btn" id="b-cue" title="CUE (CDJ) : pose un repère / maintien pour pré-écouter (Touche K)">CUE</button>
+            <button class="transport-btn play-btn" id="b-play" title="PLAY / PAUSE (Touche J)">
+              <span class="play-icon">▶</span>
+            </button>
+            <button class="transport-btn sync-btn" id="b-sync" title="Synchronise le BPM et la phase sur la Platine A (Touche L)">SYNC</button>
           </div>
 
           <!-- Pitch Column -->
@@ -827,6 +830,68 @@
             Vos réglages sont sauvegardés automatiquement dans le navigateur. Maintenez <code>Shift</code> + Hot Cue pour effacer un repère.
           </p>
           <div id="keys-editor-list" class="keys-editor-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== USB-MIDI CONTROLLER & MIDI LEARN MODAL ==================== -->
+    <div id="midi-modal" class="modal-backdrop hidden">
+      <div class="modal-card keys-modal-card">
+        <div class="modal-header">
+          <div class="sc-modal-title-row">
+            <h2>🎹 Contrôleur DJ USB-MIDI &amp; MIDI Learn</h2>
+            <span id="midi-conn-badge" class="sc-conn-badge">○ Initialisation Web MIDI…</span>
+          </div>
+          <button id="btn-close-midi" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body keys-modal-body">
+          <div class="midi-status-bar">
+            <div class="midi-devices-wrap">
+              <span class="section-tag">PÉRIPHÉRIQUES USB</span>
+              <div id="midi-devices-list" class="midi-devices-list"></div>
+            </div>
+            <button id="btn-midi-refresh" class="import-btn">↻ Scanner USB-MIDI</button>
+          </div>
+
+          <div class="midi-monitor-bar">
+            <span id="midi-monitor-led" class="midi-led-dot"></span>
+            <span class="section-tag">MONITEUR MIDI</span>
+            <code id="midi-monitor-val" class="midi-monitor-val mono">En attente d'un signal USB-MIDI…</code>
+          </div>
+
+          <div class="keys-toolbar">
+            <div class="keys-tabs">
+              <button class="keys-tab-btn midi-tab-btn active" data-tab="A">Platine A</button>
+              <button class="keys-tab-btn midi-tab-btn" data-tab="B">Platine B</button>
+              <button class="keys-tab-btn midi-tab-btn" data-tab="MIXER">Mixer &amp; FX</button>
+              <button class="keys-tab-btn midi-tab-btn" data-tab="ALL">Tout</button>
+            </div>
+            <div class="keys-toolbar-right">
+              <select id="midi-preset-select" class="fx-select" title="Choisir un préréglage de contrôleur USB-MIDI">
+                <option value="pioneer_ddj_flx4">Profil : Pioneer DDJ-FLX4 / 400 / 1000</option>
+                <option value="pioneer_ddj_200">Profil : Pioneer DDJ-200</option>
+                <option value="custom">Profil : Générique / Vide (MIDI Learn)</option>
+              </select>
+              <label class="keys-badge-toggle" title="Inverser le sens du Pitch Fader si + est en haut sur votre contrôleur">
+                <input type="checkbox" id="toggle-midi-invert-pitch" />
+                <span>Inverser Pitch</span>
+              </label>
+              <label class="keys-badge-toggle" title="Allumer automatiquement les LEDs Play, Cue, Sync, PFL et Hot Cues de votre contrôleur Pioneer">
+                <input type="checkbox" id="toggle-midi-leds" checked />
+                <span>LEDs</span>
+              </label>
+              <input type="search" id="midi-search" class="lib-search keys-search" placeholder="Filtrer une commande…" />
+              <button id="btn-midi-reset" class="micro-btn" title="Réinitialiser le profil MIDI sélectionné">↺ Reset profil</button>
+            </div>
+          </div>
+
+          <p class="keys-help-line">
+            <strong>Plug &amp; Play :</strong> branchez votre contrôleur USB-MIDI (Pioneer DDJ-200 / DDJ-FLX4 / DDJ-400 / DDJ-1000, Hercules Inpulse, Numark…) dans Chrome, Edge, Brave ou Firefox.
+            <strong>MIDI Learn 1 clic :</strong> cliquez sur un bouton ci-dessous puis actionnez le bouton, fader, potentiomètre ou Jog Wheel sur votre platine réelle (<code>Échap</code> pour annuler).
+            <em>Note :</em> les lecteurs club HID-only (écran intégré CDJ-3000 / Traktor S4 MK3) nécessitent leur mode MIDI standard ; les 14-bit Pioneer (Pitch &amp; Faders) sont décodés nativement.
+          </p>
+
+          <div id="midi-editor-list" class="keys-editor-list"></div>
         </div>
       </div>
     </div>

@@ -36,11 +36,15 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
 
 ## Fonctionnalités principales
 
-- **4 Modèles de Platines célèbres (changement en 1 clic sans couper la musique)** :
-  - **🎛️ Pioneer DDJ-200** *(Minimal)* : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes et Crossfader.
-  - **🎧 Pioneer DDJ-FLX4 / 400** *(Club — par défaut)* : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill, Beat FX.
-  - **🔥 Traktor Kontrol S4 / DDJ-1000** *(Performance)* : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip Mode et Sampler.
-  - **⚡ Pioneer CDJ-3000 + DJM-900NXS2** *(Pro Studio)* : 100 % des contrôles club (*Beatgrid Shift*, *Vinyl Brake*, *Split Mono*, *Crossfader Reverse*…).
+- **4 Modèles de Platines célèbres avec placement physique authentique des boutons (changement en 1 clic sans couper la musique)** :
+  - **🎛️ Pioneer DDJ-200** *(Minimal)* : boutons ronds `CUE` (orange) au-dessus de `PLAY` (vert) en bas à gauche du Jog Wheel, Pitch Fader à droite, grands Jog Wheels, EQ 3 bandes et Crossfader.
+  - **🎧 Pioneer DDJ-FLX4 / 400** *(Club — par défaut)* : Boucles au-dessus du Jog Wheel, `CUE`/`PLAY` ronds en bas à gauche, Pitch Fader à droite sur les 2 platines, 4 Pads Performance en bas, Filtre Color FX, EQ Kill et Beat FX.
+  - **🔥 Traktor Kontrol S4 / DDJ-1000** *(Performance)* : layout symétrique en miroir (Pitch à gauche sur A / à droite sur B), Stems & Boucles en haut, barre Transport rectangulaire (`SYNC / CUE / PLAY`) et 8 Pads RGB en grille `2×4`.
+  - **⚡ Pioneer CDJ-3000 + DJM-900NXS2** *(Pro Studio)* : placement club Pioneer complet (Boucles en haut, `CUE`/`PLAY` ronds à gauche, Pitch à droite sur A & B, 8 Hot Cues en `2×4`, *Beatgrid Shift*, *Vinyl Brake*, *Split Mono*…).
+- **🎹 Contrôleur DJ USB-MIDI natif (Web MIDI API + MIDI Learn 1 clic + Retour LEDs)** :
+  - Branchez une vraie platine DJ USB-MIDI (**Pioneer DDJ-200, DDJ-FLX4, DDJ-400, DDJ-1000, Hercules Inpulse, Numark…**) dans Chrome, Edge, Brave ou Firefox : détection Plug & Play automatique.
+  - Préréglages prêts à l'emploi (**Pioneer DDJ-FLX4 / 400 / 1000**, **Pioneer DDJ-200**) avec décodage **14-bit Pioneer (MSB+LSB)** sur les Pitch Faders / Volume / Crossfader, gestion des **Jog Wheels** (Scratch & Pitch Bend) et **retour LED matériel** (Play, Cue, Sync, PFL, Boucles, Hot Cues).
+  - **MIDI Learn 1 clic** et **Moniteur MIDI en direct** dans le panneau **🎹 MIDI** pour mapper n'importe quel contrôleur.
 - **📦 Exportateur Multi-Platines (ZIP ou écriture directe sur clé USB)** :
   - **Pioneer CDJ-3000 / XDJ / DDJ** : génère la clé USB complète (`PIONEER/rekordbox/export.pdb` + `PIONEER/USBANLZ/*.DAT/.EXT` + `rekordbox.xml` + `Contents/` en **Original, WAV 16-bit ou AIFF 16-bit 44.1 kHz** compatible CDJ).
   - **Traktor Kontrol S4 / S2** : exporte `collection.nml` v19 (avec `CUE_V2` Hot Cues, Beatgrids & Playlists) + `Tracks/`.
