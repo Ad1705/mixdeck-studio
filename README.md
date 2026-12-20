@@ -23,6 +23,13 @@ cd mixdeck-studio
 
 Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Edge…).
 
+### Installer comme application de bureau (Linux)
+Pour ajouter **MixDeck Studio** dans votre menu d'applications avec son icône dédiée et un lancement en fenêtre autonome (sans terminal) :
+```bash
+./install-desktop.sh
+```
+*(Pour le retirer du menu : `./install-desktop.sh --uninstall`.)*
+
 ## Fonctionnalités principales
 
 - **2 Platines indépendantes (A & B)** :

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171d2e"/>
+      <stop offset="100%" stop-color="#090c14"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00e5ff"/>
+      <stop offset="55%" stop-color="#b388ff"/>
+      <stop offset="100%" stop-color="#ff7043"/>
+    </linearGradient>
+    <radialGradient id="vinyl" cx="38%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#2b3347"/>
+      <stop offset="55%" stop-color="#121622"/>
+      <stop offset="100%" stop-color="#080a10"/>
+    </radialGradient>
+  </defs>
+  <!-- Rounded app tile -->
+  <rect x="10" y="10" width="236" height="236" rx="52" fill="url(#bg)" stroke="url(#ring)" stroke-width="6"/>
+  <!-- Outer neon glow ring -->
+  <circle cx="128" cy="128" r="88" fill="none" stroke="url(#ring)" stroke-width="6" opacity="0.9"/>
+  <!-- Vinyl platter -->
+  <circle cx="128" cy="128" r="80" fill="url(#vinyl)"/>
+  <!-- Grooves -->
+  <circle cx="128" cy="128" r="68" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2"/>
+  <circle cx="128" cy="128" r="56" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2"/>
+  <circle cx="128" cy="128" r="44" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2"/>
+  <!-- Platter needle marker -->
+  <line x1="128" y1="90" x2="128" y2="48" stroke="#00e5ff" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="128" cy="54" r="4" fill="#ffffff"/>
+  <!-- Center CDJ hub -->
+  <circle cx="128" cy="128" r="30" fill="#0d111b" stroke="#00e5ff" stroke-width="4"/>
+  <!-- Play triangle inside hub -->
+  <polygon points="121,115 121,141 143,128" fill="#00e676"/>
+  <!-- Tonearm accent on bottom-right -->
+  <path d="M 198 68 L 198 148 L 176 176" fill="none" stroke="#ff7043" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="198" cy="68" r="9" fill="#cbd5e1"/>
+</svg>

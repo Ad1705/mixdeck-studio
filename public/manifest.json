@@ -1,0 +1,16 @@
+{
+  "name": "MixDeck Studio — Simulateur de Platines DJ",
+  "short_name": "MixDeck Studio",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090e",
+  "theme_color": "#0d111b",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
