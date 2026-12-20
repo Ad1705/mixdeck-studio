@@ -28,6 +28,7 @@ export class LibraryUI {
     this.loadedOnDeck = { A: null, B: null };
     this._renderLimit = 250;
     this._searchDebounce = null;
+    this._trackMap = new Map();
 
     this._initDemoTracks();
     this._setupUI();
@@ -502,6 +503,22 @@ export class LibraryUI {
     }
 
     this.tbody = this.container.querySelector('#library-tbody');
+    if (this.tbody) {
+      // Single delegated click & dragstart listeners (zero per-row listener allocation on render!)
+      this.tbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-load-deck');
+        if (!btn) return;
+        const tr = btn.closest('tr');
+        const track = tr && tr.dataset.trackId ? this.getTrackById(tr.dataset.trackId) : null;
+        if (track) this.onLoadTrack(track, btn.dataset.deck);
+      });
+      this.tbody.addEventListener('dragstart', (e) => {
+        const tr = e.target.closest('tr[data-track-id]');
+        if (tr && tr.dataset.trackId) {
+          e.dataTransfer.setData('application/x-mixdeck-track', tr.dataset.trackId);
+        }
+      });
+    }
     this.renderList();
   }
 
@@ -544,6 +561,12 @@ export class LibraryUI {
   renderList() {
     if (!this.tbody) return;
 
+    // Keep O(1) track lookup index in sync
+    this._trackMap.clear();
+    for (let i = 0; i < this.tracks.length; i++) {
+      this._trackMap.set(this.tracks[i].id, this.tracks[i]);
+    }
+
     const filtered = this._getFilteredTracks(true);
 
     if (filtered.length === 0) {
@@ -564,6 +587,7 @@ export class LibraryUI {
     for (const track of visibleTracks) {
       const tr = document.createElement('tr');
       tr.draggable = true;
+      tr.dataset.trackId = track.id;
       const isA = this.loadedOnDeck.A === track.id;
       const isB = this.loadedOnDeck.B === track.id;
       if (isA || isB) tr.classList.add('loaded-row');
@@ -620,16 +644,6 @@ export class LibraryUI {
         </td>
       `;
 
-      tr.querySelectorAll('.btn-load-deck').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.onLoadTrack(track, btn.dataset.deck);
-        });
-      });
-
-      tr.addEventListener('dragstart', (e) => {
-        e.dataTransfer.setData('application/x-mixdeck-track', track.id);
-      });
-
       frag.appendChild(tr);
     }
 
@@ -648,7 +662,7 @@ export class LibraryUI {
   }
 
   getTrackById(id) {
-    return this.tracks.find((t) => t.id === id);
+    return this._trackMap.get(id) || this.tracks.find((t) => t.id === id);
   }
 
   _escape(str) {

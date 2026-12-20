@@ -2535,7 +2535,61 @@ body.show-key-badges .key-hint-badge {
   height: 232px;
 }
 
-/* --- 3. NUMARK MIXTRACK 3 / MIXTRACK PRO 3 (Serato : Pitch 100mm en miroir, Plateaux métalliques, Transport rectangulaire, 8 Pads 2×4) --- */
+/* --- SHARED MIRRORED HORIZONTAL TRANSPORT & 2×4 PADS (Mixtrack 3, Inpulse 500, Roland DJ-202, Traktor S4) --- */
+.dj-app[data-deck-model="serato_mix3"] .transport-row,
+.dj-app[data-deck-model="hercules_500"] .transport-row,
+.dj-app[data-deck-model="roland_202"] .transport-row,
+.dj-app[data-deck-model="performance"] .transport-row {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .transport-btn,
+.dj-app[data-deck-model="hercules_500"] .transport-btn,
+.dj-app[data-deck-model="roland_202"] .transport-btn,
+.dj-app[data-deck-model="performance"] .transport-btn {
+  flex: 1;
+  height: 35px;
+  border-radius: 5px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .sync-btn,
+.dj-app[data-deck-model="hercules_500"] .sync-btn,
+.dj-app[data-deck-model="roland_202"] .sync-btn,
+.dj-app[data-deck-model="performance"] .sync-btn { order: 1; }
+
+.dj-app[data-deck-model="serato_mix3"] .cue-btn,
+.dj-app[data-deck-model="hercules_500"] .cue-btn,
+.dj-app[data-deck-model="roland_202"] .cue-btn,
+.dj-app[data-deck-model="performance"] .cue-btn { order: 2; }
+
+.dj-app[data-deck-model="serato_mix3"] .play-btn,
+.dj-app[data-deck-model="hercules_500"] .play-btn,
+.dj-app[data-deck-model="roland_202"] .play-btn,
+.dj-app[data-deck-model="performance"] .play-btn { order: 3; }
+
+.dj-app[data-deck-model="serato_mix3"] .hotcue-grid,
+.dj-app[data-deck-model="pioneer_rev1"] .hotcue-grid,
+.dj-app[data-deck-model="hercules_500"] .hotcue-grid,
+.dj-app[data-deck-model="roland_202"] .hotcue-grid,
+.dj-app[data-deck-model="pioneer_grv6"] .hotcue-grid,
+.dj-app[data-deck-model="performance"] .hotcue-grid,
+.dj-app[data-deck-model="pro"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.dj-app[data-deck-model="serato_mix3"] .hotcue-pad,
+.dj-app[data-deck-model="pioneer_rev1"] .hotcue-pad,
+.dj-app[data-deck-model="hercules_500"] .hotcue-pad,
+.dj-app[data-deck-model="roland_202"] .hotcue-pad,
+.dj-app[data-deck-model="pioneer_grv6"] .hotcue-pad,
+.dj-app[data-deck-model="performance"] .hotcue-pad,
+.dj-app[data-deck-model="pro"] .hotcue-pad {
+  height: 30px;
+}
+
+/* --- 3. NUMARK MIXTRACK 3 / MIXTRACK PRO 3 (Serato : Pitch 100mm en miroir, Plateaux métalliques, 8 Pads 2×4) --- */
 .dj-app[data-deck-model="serato_mix3"] .jump-section,
 .dj-app[data-deck-model="serato_mix3"] .stems-section,
 .dj-app[data-deck-model="serato_mix3"] #a-brake-btn,
@@ -2549,320 +2603,117 @@ body.show-key-badges .key-hint-badge {
   display: none !important;
 }
 
-.dj-app[data-deck-model="serato_mix3"] .model-select {
-  border-color: #38bdf8;
-  color: #bae6fd;
-}
-
+.dj-app[data-deck-model="serato_mix3"] .model-select { border-color: #38bdf8; color: #bae6fd; }
 .dj-app[data-deck-model="serato_mix3"] .deck {
   background: linear-gradient(180deg, #121622 0%, #090c14 100%);
   border-color: rgba(148, 163, 184, 0.24);
   gap: 6px;
 }
-
-.dj-app[data-deck-model="serato_mix3"] .deck-a {
-  border-top: 3px solid #38bdf8;
-  box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.28);
-}
-
-.dj-app[data-deck-model="serato_mix3"] .deck-b {
-  border-top: 3px solid #f97316;
-  box-shadow: inset 0 1px 0 rgba(249, 115, 22, 0.28);
-}
-
+.dj-app[data-deck-model="serato_mix3"] .deck-a { border-top: 3px solid #38bdf8; box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.28); }
+.dj-app[data-deck-model="serato_mix3"] .deck-b { border-top: 3px solid #f97316; box-shadow: inset 0 1px 0 rgba(249, 115, 22, 0.28); }
 .dj-app[data-deck-model="serato_mix3"] .deck-header { order: 1; }
 .dj-app[data-deck-model="serato_mix3"] .overview-wrap { order: 2; }
 .dj-app[data-deck-model="serato_mix3"] .loop-section { order: 3; }
 .dj-app[data-deck-model="serato_mix3"] .deck-body { order: 4; }
 .dj-app[data-deck-model="serato_mix3"] .hotcues-section { order: 5; }
-
-/* Signature 100mm long mirrored Pitch Faders on outer edges */
-.dj-app[data-deck-model="serato_mix3"] .pitch-fader {
-  height: 146px;
-}
-
+.dj-app[data-deck-model="serato_mix3"] .pitch-fader { height: 146px; }
 .dj-app[data-deck-model="serato_mix3"] .jog-container,
-.dj-app[data-deck-model="serato_mix3"] .jog-canvas {
-  width: 204px;
-  height: 204px;
-}
+.dj-app[data-deck-model="serato_mix3"] .jog-canvas { width: 204px; height: 204px; }
+.dj-app[data-deck-model="serato_mix3"] .hotcue-pad { height: 32px; border-color: rgba(148, 163, 184, 0.26); }
 
-.dj-app[data-deck-model="serato_mix3"] .transport-row {
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dj-app[data-deck-model="serato_mix3"] .transport-btn {
-  flex: 1;
-  height: 36px;
-  border-radius: 5px;
-}
-
-.dj-app[data-deck-model="serato_mix3"] .sync-btn { order: 1; }
-.dj-app[data-deck-model="serato_mix3"] .cue-btn { order: 2; }
-.dj-app[data-deck-model="serato_mix3"] .play-btn { order: 3; }
-
-.dj-app[data-deck-model="serato_mix3"] .hotcue-grid {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-}
-
-.dj-app[data-deck-model="serato_mix3"] .hotcue-pad {
-  height: 32px;
-  border-color: rgba(148, 163, 184, 0.26);
-}
-
-/* --- 3b. PIONEER DDJ-REV1 (~290 € · Battle / Scratch : Pitch HORIZONTAL EN HAUT, grand Jog Scratch, CUE/PLAY ronds, 8 Pads 2×4) --- */
+/* --- 3b. PIONEER DDJ-REV1 (Battle / Scratch : Pitch HORIZONTAL EN HAUT, grand Jog Scratch, CUE/PLAY ronds, 8 Pads 2×4) --- */
 .dj-app[data-deck-model="pioneer_rev1"] .jump-section,
-.dj-app[data-deck-model="pioneer_rev1"] #btn-split-mono {
-  display: none !important;
-}
-
-.dj-app[data-deck-model="pioneer_rev1"] .deck {
-  background: linear-gradient(180deg, #16141d 0%, #09080d 100%);
-  gap: 6px;
-}
-
+.dj-app[data-deck-model="pioneer_rev1"] #btn-split-mono { display: none !important; }
+.dj-app[data-deck-model="pioneer_rev1"] .deck { background: linear-gradient(180deg, #16141d 0%, #09080d 100%); gap: 6px; }
 .dj-app[data-deck-model="pioneer_rev1"] .deck-a { border-top: 3px solid #ef4444; }
 .dj-app[data-deck-model="pioneer_rev1"] .deck-b { border-top: 3px solid #38bdf8; }
-
 .dj-app[data-deck-model="pioneer_rev1"] .deck-header { order: 1; }
 .dj-app[data-deck-model="pioneer_rev1"] .overview-wrap { order: 2; }
 .dj-app[data-deck-model="pioneer_rev1"] .deck-body {
   order: 3;
   grid-template-columns: 68px minmax(0, 1fr);
-  grid-template-areas:
-    "pitch pitch"
-    "transport platter";
+  grid-template-areas: "pitch pitch" "transport platter";
   gap: 6px;
 }
 .dj-app[data-deck-model="pioneer_rev1"] .loop-section { order: 4; }
 .dj-app[data-deck-model="pioneer_rev1"] .stems-section { order: 5; }
 .dj-app[data-deck-model="pioneer_rev1"] .hotcues-section { order: 6; }
 
-/* Authentic Battle-style HORIZONTAL Pitch Fader across the top of each deck */
-.dj-app[data-deck-model="pioneer_rev1"] .pitch-column {
-  flex-direction: row;
-  height: auto;
-  padding: 5px 8px;
-  gap: 8px;
-}
-
+/* Battle-style HORIZONTAL Pitch Fader across top of deck */
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-column { flex-direction: row; height: auto; padding: 5px 8px; gap: 8px; }
 .dj-app[data-deck-model="pioneer_rev1"] .pitch-top-btns,
-.dj-app[data-deck-model="pioneer_rev1"] .nudge-btns {
-  flex-direction: row;
-  width: auto;
-}
+.dj-app[data-deck-model="pioneer_rev1"] .nudge-btns { flex-direction: row; width: auto; }
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-slider-wrap { flex-direction: row; min-height: 24px; gap: 6px; }
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader { writing-mode: horizontal-tb; width: 100%; height: 22px; cursor: ew-resize; }
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader::-webkit-slider-runnable-track { width: 100%; height: 6px; }
+.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader::-webkit-slider-thumb { width: 12px; height: 20px; margin-left: 0; margin-top: -7px; }
 
-.dj-app[data-deck-model="pioneer_rev1"] .pitch-slider-wrap {
-  flex-direction: row;
-  min-height: 24px;
-  gap: 6px;
-}
-
-.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader {
-  writing-mode: horizontal-tb;
-  width: 100%;
-  height: 22px;
-  cursor: ew-resize;
-}
-
-.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader::-webkit-slider-runnable-track {
-  width: 100%;
-  height: 6px;
-}
-
-.dj-app[data-deck-model="pioneer_rev1"] .pitch-fader::-webkit-slider-thumb {
-  width: 12px;
-  height: 20px;
-  margin-left: 0;
-  margin-top: -7px;
-}
-
-.dj-app[data-deck-model="pioneer_rev1"] .transport-row {
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  height: 100%;
-}
-
-.dj-app[data-deck-model="pioneer_rev1"] .sync-btn {
-  order: 1;
-  margin-bottom: auto;
-  width: 58px;
-  height: 26px;
-  border-radius: 5px;
-  font-size: 10px;
-}
-
+.dj-app[data-deck-model="pioneer_rev1"] .transport-row { flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; height: 100%; }
+.dj-app[data-deck-model="pioneer_rev1"] .sync-btn { order: 1; margin-bottom: auto; width: 58px; height: 26px; border-radius: 5px; font-size: 10px; }
 .dj-app[data-deck-model="pioneer_rev1"] .cue-btn,
-.dj-app[data-deck-model="pioneer_rev1"] .play-btn {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border-width: 2.5px;
-}
+.dj-app[data-deck-model="pioneer_rev1"] .play-btn { width: 52px; height: 52px; border-radius: 50%; border-width: 2.5px; }
 .dj-app[data-deck-model="pioneer_rev1"] .cue-btn { order: 2; }
 .dj-app[data-deck-model="pioneer_rev1"] .play-btn { order: 3; }
-
 .dj-app[data-deck-model="pioneer_rev1"] .jog-container,
-.dj-app[data-deck-model="pioneer_rev1"] .jog-canvas {
-  width: 196px;
-  height: 196px;
-}
+.dj-app[data-deck-model="pioneer_rev1"] .jog-canvas { width: 196px; height: 196px; }
 
-.dj-app[data-deck-model="pioneer_rev1"] .hotcue-grid {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-.dj-app[data-deck-model="pioneer_rev1"] .hotcue-pad { height: 30px; }
-
-/* --- 3c. HERCULES DJCONTROL INPULSE 500 (~300 € · Métal brossé or/champagne, Pitch miroir, 8 Pads 2×4, Beatmatch) --- */
+/* --- 3c. HERCULES DJCONTROL INPULSE 500 (Métal brossé or/champagne, Pitch miroir, 8 Pads 2×4) --- */
 .dj-app[data-deck-model="hercules_500"] .jump-section,
 .dj-app[data-deck-model="hercules_500"] #a-brake-btn,
 .dj-app[data-deck-model="hercules_500"] #b-brake-btn,
-.dj-app[data-deck-model="hercules_500"] #xf-reverse {
-  display: none !important;
-}
-
-.dj-app[data-deck-model="hercules_500"] .model-select {
-  border-color: #f5b942;
-  color: #fde68a;
-}
-
-.dj-app[data-deck-model="hercules_500"] .deck {
-  background: linear-gradient(180deg, #17171c 0%, #0b0b0f 100%);
-  border-color: rgba(245, 185, 66, 0.24);
-  gap: 6px;
-}
-
+.dj-app[data-deck-model="hercules_500"] #xf-reverse { display: none !important; }
+.dj-app[data-deck-model="hercules_500"] .model-select { border-color: #f5b942; color: #fde68a; }
+.dj-app[data-deck-model="hercules_500"] .deck { background: linear-gradient(180deg, #17171c 0%, #0b0b0f 100%); border-color: rgba(245, 185, 66, 0.24); gap: 6px; }
 .dj-app[data-deck-model="hercules_500"] .deck-a { border-top: 3px solid #f5b942; }
 .dj-app[data-deck-model="hercules_500"] .deck-b { border-top: 3px solid #fb7185; }
 .dj-app[data-deck-model="hercules_500"] .mixer { border-color: rgba(245, 185, 66, 0.3); }
-
 .dj-app[data-deck-model="hercules_500"] .deck-header { order: 1; }
 .dj-app[data-deck-model="hercules_500"] .overview-wrap { order: 2; }
 .dj-app[data-deck-model="hercules_500"] .loop-section { order: 3; }
 .dj-app[data-deck-model="hercules_500"] .stems-section { order: 4; }
 .dj-app[data-deck-model="hercules_500"] .deck-body { order: 5; }
 .dj-app[data-deck-model="hercules_500"] .hotcues-section { order: 6; }
-
 .dj-app[data-deck-model="hercules_500"] .jog-container,
-.dj-app[data-deck-model="hercules_500"] .jog-canvas {
-  width: 196px;
-  height: 196px;
-}
+.dj-app[data-deck-model="hercules_500"] .jog-canvas { width: 196px; height: 196px; }
 
-.dj-app[data-deck-model="hercules_500"] .transport-row {
-  justify-content: space-between;
-  gap: 8px;
-}
-.dj-app[data-deck-model="hercules_500"] .transport-btn { flex: 1; height: 35px; border-radius: 5px; }
-.dj-app[data-deck-model="hercules_500"] .sync-btn { order: 1; }
-.dj-app[data-deck-model="hercules_500"] .cue-btn { order: 2; }
-.dj-app[data-deck-model="hercules_500"] .play-btn { order: 3; }
-
-.dj-app[data-deck-model="hercules_500"] .hotcue-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.dj-app[data-deck-model="hercules_500"] .hotcue-pad { height: 30px; }
-
-/* --- 3d. ROLAND DJ-202 (~300 € · Look AIRA Vert/Ambre, Sampler TR-808/909 mis en avant, 8 Pads 2×4) --- */
+/* --- 3d. ROLAND DJ-202 (Look AIRA Vert/Ambre, Sampler TR-808/909 mis en avant, 8 Pads 2×4) --- */
 .dj-app[data-deck-model="roland_202"] .jump-section,
 .dj-app[data-deck-model="roland_202"] #a-brake-btn,
 .dj-app[data-deck-model="roland_202"] #b-brake-btn,
-.dj-app[data-deck-model="roland_202"] #btn-split-mono {
-  display: none !important;
-}
-
-.dj-app[data-deck-model="roland_202"] .model-select {
-  border-color: #00e676;
-  color: #86efac;
-}
-
-.dj-app[data-deck-model="roland_202"] .deck {
-  background: linear-gradient(180deg, #101815 0%, #070b09 100%);
-  border-color: rgba(0, 230, 118, 0.22);
-  gap: 6px;
-}
-
+.dj-app[data-deck-model="roland_202"] #btn-split-mono { display: none !important; }
+.dj-app[data-deck-model="roland_202"] .model-select { border-color: #00e676; color: #86efac; }
+.dj-app[data-deck-model="roland_202"] .deck { background: linear-gradient(180deg, #101815 0%, #070b09 100%); border-color: rgba(0, 230, 118, 0.22); gap: 6px; }
 .dj-app[data-deck-model="roland_202"] .deck-a { border-top: 3px solid #00e676; }
 .dj-app[data-deck-model="roland_202"] .deck-b { border-top: 3px solid #ff9100; }
-.dj-app[data-deck-model="roland_202"] .sampler-bar {
-  border-color: rgba(0, 230, 118, 0.55);
-  box-shadow: 0 0 12px rgba(0, 230, 118, 0.16);
-}
-
+.dj-app[data-deck-model="roland_202"] .sampler-bar { border-color: rgba(0, 230, 118, 0.55); box-shadow: 0 0 12px rgba(0, 230, 118, 0.16); }
 .dj-app[data-deck-model="roland_202"] .deck-header { order: 1; }
 .dj-app[data-deck-model="roland_202"] .overview-wrap { order: 2; }
 .dj-app[data-deck-model="roland_202"] .loop-section { order: 3; }
 .dj-app[data-deck-model="roland_202"] .stems-section { order: 4; }
 .dj-app[data-deck-model="roland_202"] .deck-body { order: 5; }
 .dj-app[data-deck-model="roland_202"] .hotcues-section { order: 6; }
-
 .dj-app[data-deck-model="roland_202"] .jog-container,
-.dj-app[data-deck-model="roland_202"] .jog-canvas {
-  width: 196px;
-  height: 196px;
-}
+.dj-app[data-deck-model="roland_202"] .jog-canvas { width: 196px; height: 196px; }
 
-.dj-app[data-deck-model="roland_202"] .transport-row { justify-content: space-between; gap: 8px; }
-.dj-app[data-deck-model="roland_202"] .transport-btn { flex: 1; height: 35px; border-radius: 5px; }
-.dj-app[data-deck-model="roland_202"] .sync-btn { order: 1; }
-.dj-app[data-deck-model="roland_202"] .cue-btn { order: 2; }
-.dj-app[data-deck-model="roland_202"] .play-btn { order: 3; }
-
-.dj-app[data-deck-model="roland_202"] .hotcue-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.dj-app[data-deck-model="roland_202"] .hotcue-pad { height: 30px; }
-
-/* --- 3e. ALPHATHETA / PIONEER DDJ-GRV6 (~850 € · Club sous 1000 € : Groove Circuit / Stems EN HAUT, CUE/PLAY ronds à gauche, Pitch à droite, Pads 2×4) --- */
+/* --- 3e. ALPHATHETA / PIONEER DDJ-GRV6 (Groove Circuit / Stems EN HAUT, CUE/PLAY ronds à gauche, Pitch à droite, Pads 2×4) --- */
 .dj-app[data-deck-model="pioneer_grv6"] .grid-shift-group,
-.dj-app[data-deck-model="pioneer_grv6"] #xf-reverse {
-  display: none !important;
-}
-
-.dj-app[data-deck-model="pioneer_grv6"] .model-select {
-  border-color: #a78bfa;
-  color: #ddd6fe;
-}
-
-.dj-app[data-deck-model="pioneer_grv6"] .deck {
-  background: linear-gradient(180deg, #141724 0%, #090b12 100%);
-  border-color: rgba(167, 139, 250, 0.25);
-  gap: 6px;
-}
-
-/* Signature Groove Circuit / Stems placed right above the CDJ Jog Wheel! */
-.dj-app[data-deck-model="pioneer_grv6"] .stems-section {
-  order: 3;
-  border-color: rgba(167, 139, 250, 0.45);
-}
+.dj-app[data-deck-model="pioneer_grv6"] #xf-reverse { display: none !important; }
+.dj-app[data-deck-model="pioneer_grv6"] .model-select { border-color: #a78bfa; color: #ddd6fe; }
+.dj-app[data-deck-model="pioneer_grv6"] .deck { background: linear-gradient(180deg, #141724 0%, #090b12 100%); border-color: rgba(167, 139, 250, 0.25); gap: 6px; }
+.dj-app[data-deck-model="pioneer_grv6"] .stems-section { order: 3; border-color: rgba(167, 139, 250, 0.45); }
 .dj-app[data-deck-model="pioneer_grv6"] .loop-section { order: 3; }
 .dj-app[data-deck-model="pioneer_grv6"] .deck-body { order: 4; }
 .dj-app[data-deck-model="pioneer_grv6"] .hotcues-section { order: 5; }
 .dj-app[data-deck-model="pioneer_grv6"] .jump-section { order: 6; }
-
 .dj-app[data-deck-model="pioneer_grv6"] .jog-container,
-.dj-app[data-deck-model="pioneer_grv6"] .jog-canvas {
-  width: 190px;
-  height: 190px;
-}
-
-.dj-app[data-deck-model="pioneer_grv6"] .hotcue-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.dj-app[data-deck-model="pioneer_grv6"] .hotcue-pad { height: 30px; }
+.dj-app[data-deck-model="pioneer_grv6"] .jog-canvas { width: 190px; height: 190px; }
 
 /* --- 4. TRAKTOR KONTROL S4 / DDJ-1000 (Layout miroir Traktor : Stems & Boucles en haut, Pitch en miroir, Transport rectangulaire, Pads 2×4) --- */
 .dj-app[data-deck-model="performance"] .grid-shift-group,
 .dj-app[data-deck-model="performance"] #a-brake-btn,
 .dj-app[data-deck-model="performance"] #b-brake-btn,
-.dj-app[data-deck-model="performance"] #xf-reverse {
-  display: none !important;
-}
-
-.dj-app[data-deck-model="performance"] .deck {
-  background: linear-gradient(180deg, #10131e 0%, #080a10 100%);
-  gap: 6px;
-}
-
+.dj-app[data-deck-model="performance"] #xf-reverse { display: none !important; }
+.dj-app[data-deck-model="performance"] .deck { background: linear-gradient(180deg, #10131e 0%, #080a10 100%); gap: 6px; }
 .dj-app[data-deck-model="performance"] .deck-header { order: 1; }
 .dj-app[data-deck-model="performance"] .overview-wrap { order: 2; }
 .dj-app[data-deck-model="performance"] .stems-section { order: 3; }
@@ -2870,78 +2721,17 @@ body.show-key-badges .key-hint-badge {
 .dj-app[data-deck-model="performance"] .jump-section { order: 5; }
 .dj-app[data-deck-model="performance"] .deck-body { order: 6; }
 .dj-app[data-deck-model="performance"] .hotcues-section { order: 7; }
-
 .dj-app[data-deck-model="performance"] .jog-container,
-.dj-app[data-deck-model="performance"] .jog-canvas {
-  width: 196px;
-  height: 196px;
-}
+.dj-app[data-deck-model="performance"] .jog-canvas { width: 196px; height: 196px; }
+.dj-app[data-deck-model="performance"] .deck-a { border-top: 3px solid #2979ff; box-shadow: inset 0 1px 0 rgba(41, 121, 255, 0.3); }
+.dj-app[data-deck-model="performance"] .deck-b { border-top: 3px solid #cc0fe0; box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.3); }
 
-.dj-app[data-deck-model="performance"] .transport-row {
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dj-app[data-deck-model="performance"] .transport-btn {
-  flex: 1;
-  height: 36px;
-  border-radius: 5px;
-}
-
-.dj-app[data-deck-model="performance"] .sync-btn { order: 1; }
-.dj-app[data-deck-model="performance"] .cue-btn { order: 2; }
-.dj-app[data-deck-model="performance"] .play-btn { order: 3; }
-
-.dj-app[data-deck-model="performance"] .hotcue-grid {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-
-.dj-app[data-deck-model="performance"] .hotcue-pad {
-  height: 30px;
-}
-
-.dj-app[data-deck-model="performance"] .deck-a {
-  border-top: 3px solid #2979ff;
-  box-shadow: inset 0 1px 0 rgba(41, 121, 255, 0.3);
-}
-
-.dj-app[data-deck-model="performance"] .deck-b {
-  border-top: 3px solid #cc0fe0;
-  box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.3);
-}
-
-/* --- 4. PIONEER CDJ-3000 + DJM-900NXS2 (Standard Club Pro : Boucle en haut, CUE/PLAY ronds à gauche, Pitch à droite, Pads 2×4, 100 % des contrôles) --- */
-.dj-app[data-deck-model="pro"] .model-select {
-  border-color: var(--amber);
-  color: #ffd54f;
-}
-
-.dj-app[data-deck-model="pro"] .deck {
-  background: linear-gradient(180deg, #171b26 0%, #0c0f17 100%);
-  border-color: rgba(203, 213, 225, 0.22);
-  gap: 6px;
-}
-
+/* --- 5. PIONEER CDJ-3000 + DJM-900NXS2 (Standard Club Pro : 100 % des contrôles) --- */
+.dj-app[data-deck-model="pro"] .model-select { border-color: var(--amber); color: #ffd54f; }
+.dj-app[data-deck-model="pro"] .deck { background: linear-gradient(180deg, #171b26 0%, #0c0f17 100%); border-color: rgba(203, 213, 225, 0.22); gap: 6px; }
 .dj-app[data-deck-model="pro"] .jog-container,
-.dj-app[data-deck-model="pro"] .jog-canvas {
-  width: 196px;
-  height: 196px;
-}
-
-.dj-app[data-deck-model="pro"] .hotcue-grid {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-
-.dj-app[data-deck-model="pro"] .hotcue-pad {
-  height: 30px;
-}
-
-.dj-app[data-deck-model="pro"] .mixer {
-  border-color: rgba(255, 171, 0, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 171, 0, 0.16);
-}
+.dj-app[data-deck-model="pro"] .jog-canvas { width: 196px; height: 196px; }
+.dj-app[data-deck-model="pro"] .mixer { border-color: rgba(255, 171, 0, 0.35); box-shadow: inset 0 1px 0 rgba(255, 171, 0, 0.16); }
 
 /* ============================================================================
    USB-MIDI MODAL & LIVE MONITOR STYLES

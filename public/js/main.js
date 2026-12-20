@@ -45,8 +45,10 @@ class MixDeckApp {
     this._loopRollMode = { A: false, B: false };
     this._recTracklist = [];
     this._vizChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('mixdeck-visualizer') : null;
+    this._vizWin = null;
     this._vizActive = false;
     this._lastVizMs = 0;
+    this._cueSaveTimers = { A: null, B: null };
 
     // Load generation counters & AbortControllers to cancel stale downloads on rapid track clicks
     this._loadSeq = { A: 0, B: 0 };
@@ -236,15 +238,19 @@ class MixDeckApp {
     };
     this.cueStore[key] = entry;
 
-    try {
-      localStorage.setItem('mixdeck_cue_store_v1', JSON.stringify(this.cueStore));
-    } catch (_) {}
+    // Debounce localStorage + server disk writes (250ms) so rapid Hot Cue / Beatgrid taps never spam I/O
+    clearTimeout(this._cueSaveTimers[deckId]);
+    this._cueSaveTimers[deckId] = setTimeout(() => {
+      try {
+        localStorage.setItem('mixdeck_cue_store_v1', JSON.stringify(this.cueStore));
+      } catch (_) {}
 
-    fetch('/api/cues/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, data: entry }),
-    }).catch(() => {});
+      fetch('/api/cues/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, data: entry }),
+      }).catch(() => {});
+    }, 250);
   }
 
   async _preloadStarterDecks() {
@@ -1392,6 +1398,7 @@ class MixDeckApp {
     // Party Projector Visualizer Launcher (2nd screen / fullscreen beat-reactive visuals)
     const openPartyViz = () => {
       const win = window.open('visualizer.html', 'mixdeck-visualizer', 'width=1280,height=720');
+      this._vizWin = win || null;
       this._vizActive = true;
       if (!win) {
         this.showToast('Autorisez les fenêtres popup pour ouvrir le Visualiseur sur un 2e écran / vidéoprojecteur.', 4500);
@@ -1422,14 +1429,14 @@ class MixDeckApp {
     if (!appEl || !selectEl) return;
 
     const MODEL_INFO = {
-      minimal: '🎛️ Pioneer DDJ-200 (~160 €) : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
-      serato_mix3: '💿 Numark Mixtrack 3 / Pro 3 (~250 €) : Pitch Faders 100mm en miroir, 8 Pads (2×4), Filtre, Beat FX & Sampler',
-      pioneer_rev1: '🎚️ Pioneer DDJ-REV1 (~290 € · Battle) : Pitch Fader HORIZONTAL en haut façon platines vinyles, grand Jog Scratch, Stems & 8 Pads',
-      hercules_500: '🟡 Hercules DJControl Inpulse 500 (~300 €) : finition métal doré, Pitch en miroir, Boucles, Stems, Filtre & 8 Pads (2×4)',
-      roland_202: '🥁 Roland DJ-202 (~300 € · Serato) : look AIRA vert/ambre, Sampler 8 pads TR-808/909 mis en avant, Stems & 8 Hot Cues',
-      club: '🎧 Pioneer DDJ-FLX4 / 400 (~320 €) : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
-      pioneer_grv6: '🚀 AlphaTheta / Pioneer DDJ-GRV6 (~850 €) : Groove Circuit (Stems) au-dessus du Jog CDJ, CUE/PLAY ronds, Pitch à droite & 8 Pads',
-      performance: '🔥 Traktor Kontrol S4 (~900 €) : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
+      minimal: '🎛️ Pioneer DDJ-200 : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
+      serato_mix3: '💿 Numark Mixtrack 3 / Pro 3 (Serato) : Pitch Faders 100mm en miroir, 8 Pads (2×4), Filtre, Beat FX & Sampler',
+      pioneer_rev1: '🎚️ Pioneer DDJ-REV1 (Battle) : Pitch Fader HORIZONTAL en haut façon platines vinyles, grand Jog Scratch, Stems & 8 Pads',
+      hercules_500: '🟡 Hercules DJControl Inpulse 500 : finition métal doré, Pitch en miroir, Boucles, Stems, Filtre & 8 Pads (2×4)',
+      roland_202: '🥁 Roland DJ-202 (Serato) : look AIRA vert/ambre, Sampler 8 pads TR-808/909 mis en avant, Stems & 8 Hot Cues',
+      club: '🎧 Pioneer DDJ-FLX4 / 400 : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
+      pioneer_grv6: '🚀 AlphaTheta / Pioneer DDJ-GRV6 : Groove Circuit (Stems) au-dessus du Jog CDJ, CUE/PLAY ronds, Pitch à droite & 8 Pads',
+      performance: '🔥 Traktor Kontrol S4 : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
       pro: '⚡ Pioneer CDJ-3000 + DJM-900NXS2 : 100 % des contrôles club (Beatgrid Shift, Brake, Split Mono…)',
     };
 
@@ -2948,6 +2955,11 @@ class MixDeckApp {
 
   _tickPartyVisualizer(nowMs) {
     if (!this._vizActive || !this._vizChannel) return;
+    if (this._vizWin && this._vizWin.closed) {
+      this._vizActive = false;
+      this._vizWin = null;
+      return;
+    }
     if (nowMs - this._lastVizMs < 33) return; // ~30fps smooth telemetry
     this._lastVizMs = nowMs;
 

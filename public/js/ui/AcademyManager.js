@@ -178,7 +178,7 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-pioneer-rev1',
     model: 'pioneer_rev1',
-    badge: '🎚️ Pioneer DDJ-REV1 (~290 €)',
+    badge: '🎚️ Pioneer DDJ-REV1',
     title: 'Layout Battle & Scratch (DDJ-REV1)',
     duration: '3 min',
     summary: 'Découvrez la disposition Battle (Pitch horizontal en haut, grands Jogs Scratch, Crossfader CUT, Stems & 8 Pads).',
@@ -206,7 +206,7 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-hercules-500',
     model: 'hercules_500',
-    badge: '🟡 Hercules Inpulse 500 (~300 €)',
+    badge: '🟡 Hercules Inpulse 500',
     title: 'Prise en main Hercules Inpulse 500',
     duration: '3 min',
     summary: 'Best-seller français : calage guidé, Stems, Filtre/FX, 8 Pads RGB et export VirtualDJ / Serato.',
@@ -234,7 +234,7 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-roland-202',
     model: 'roland_202',
-    badge: '🥁 Roland DJ-202 (~300 €)',
+    badge: '🥁 Roland DJ-202',
     title: 'Groove, Sampler TR & Serato (Roland DJ-202)',
     duration: '3 min',
     summary: 'Exploitez le Sampler 8 pads personnalisable (esprit TR-808/909), les Stems et les 8 Hot Cues.',
@@ -262,10 +262,10 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-pioneer-grv6',
     model: 'pioneer_grv6',
-    badge: '🚀 AlphaTheta DDJ-GRV6 (~850 €)',
-    title: 'Club sous 1000 € & Groove Circuit (DDJ-GRV6)',
+    badge: '🚀 AlphaTheta DDJ-GRV6',
+    title: 'Ergonomie Club & Groove Circuit (DDJ-GRV6)',
     duration: '4 min',
-    summary: 'La référence club sous 1000 € : ergonomie CDJ-3000 + Groove Circuit (Stems) au-dessus des Jogs.',
+    summary: 'Ergonomie CDJ-3000 + Groove Circuit (Stems) directement au-dessus des Jog Wheels.',
     steps: [
       {
         title: '1. Ergonomie CDJ-3000 prête pour le club',

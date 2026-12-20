@@ -286,7 +286,7 @@ export class WaveformRenderer {
       }
     }
 
-    // 3. 3-band spectral waveform bars (zero string allocation via LUT!)
+    // 3. 3-band spectral waveform bars (zero string allocation via LUT + deduplicated fillStyle!)
     const maxAmp = laneH * 0.44;
     const stepPx = 2;
     const barW = 1.7;
@@ -296,6 +296,7 @@ export class WaveformRenderer {
     const dMid = detail.mid;
     const dHigh = detail.high;
     const scaleAmp = maxAmp / 255;
+    let lastStyle = '';
 
     for (let x = 0; x < w; x += stepPx) {
       const t = startTime + x * trackSecPerPx;
@@ -309,7 +310,11 @@ export class WaveformRenderer {
       const lutIdx = ((dLow[bin] >> 4) << 8) | ((dMid[bin] >> 4) << 4) | (dHigh[bin] >> 4);
       const barH = tot * scaleAmp;
       const h2 = barH < 2 ? 2 : barH;
-      ctx.fillStyle = x < centerX ? LUT_PAST[lutIdx] : LUT_FUTURE[lutIdx];
+      const style = x < centerX ? LUT_PAST[lutIdx] : LUT_FUTURE[lutIdx];
+      if (style !== lastStyle) {
+        ctx.fillStyle = style;
+        lastStyle = style;
+      }
       ctx.fillRect(x, midY - h2, barW, h2 * 2);
     }
 
@@ -360,12 +365,13 @@ export class WaveformRenderer {
 
   _ensureOverviewCache(cache, size, deck) {
     const { w, h, dpr } = size;
-    if (cache.analysis === deck.analysis && cache.w === w && cache.h === h) {
+    if (cache.analysis === deck.analysis && cache.w === w && cache.h === h && cache.showStructure === this.showStructure) {
       return;
     }
     cache.analysis = deck.analysis;
     cache.w = w;
     cache.h = h;
+    cache.showStructure = this.showStructure;
 
     const c = cache.canvas;
     c.width = w * dpr;
@@ -386,13 +392,36 @@ export class WaveformRenderer {
     const midY = h * 0.5;
     const scaleAmp = (h * 0.44) / 255;
     const bins = overview.length;
+    let lastStyle = '';
 
     for (let x = 0; x < w; x++) {
       const bin = Math.min(bins - 1, Math.floor((x / w) * bins));
       const barH = Math.max(1, overview.total[bin] * scaleAmp);
       const lutIdx = ((overview.low[bin] >> 4) << 8) | ((overview.mid[bin] >> 4) << 4) | (overview.high[bin] >> 4);
-      octx.fillStyle = LUT_FUTURE[lutIdx];
+      const style = LUT_FUTURE[lutIdx];
+      if (style !== lastStyle) {
+        octx.fillStyle = style;
+        lastStyle = style;
+      }
       octx.fillRect(x, midY - barH, 1, barH * 2);
+    }
+
+    // Bake Auto-Structure phase strip (INTRO / DROP / BREAK / OUTRO) into static offscreen cache (zero 60fps fillText!)
+    if (this.showStructure && deck.duration > 0 && Array.isArray(deck.analysis.sections) && deck.analysis.sections.length > 0) {
+      octx.font = '800 8px "JetBrains Mono", monospace';
+      for (const sec of deck.analysis.sections) {
+        const sx = (sec.time / deck.duration) * w;
+        const ex = (sec.end / deck.duration) * w;
+        const sw = Math.max(2, ex - sx);
+        octx.fillStyle = sec.color;
+        octx.globalAlpha = 0.78;
+        octx.fillRect(sx, 0, sw, 3);
+        if (sw > 30) {
+          octx.globalAlpha = 0.9;
+          octx.fillText(sec.label, sx + 3, 11);
+        }
+      }
+      octx.globalAlpha = 1;
     }
   }
 
@@ -428,25 +457,7 @@ export class WaveformRenderer {
       ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
     }
 
-    // 3b. Auto-Structure phase strip (INTRO / DROP / BREAK / OUTRO)
-    if (this.showStructure && Array.isArray(deck.analysis.sections) && deck.analysis.sections.length > 0) {
-      ctx.font = '800 8px "JetBrains Mono", monospace';
-      for (const sec of deck.analysis.sections) {
-        const sx = (sec.time / deck.duration) * w;
-        const ex = (sec.end / deck.duration) * w;
-        const sw = Math.max(2, ex - sx);
-        ctx.fillStyle = sec.color;
-        ctx.globalAlpha = 0.72;
-        ctx.fillRect(sx, 0, sw, 3);
-        if (sw > 30) {
-          ctx.globalAlpha = 0.85;
-          ctx.fillText(sec.label, sx + 3, 11);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    // 4. Cue & Hot Cue pins
+    // 4. Cue & Hot Cue pins (structure strip is pre-baked in offscreen overview cache!)
     const cueX = (deck.cuePoint / deck.duration) * w;
     ctx.fillStyle = '#ff9100';
     ctx.fillRect(Math.round(cueX), 0, 1.5, h);

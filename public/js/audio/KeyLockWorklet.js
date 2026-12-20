@@ -23,14 +23,15 @@ class KeyLockProcessor extends AudioWorkletProcessor {
     this.ringR = new Float32Array(this.bufSize);
     this.writeIdx = 0;
     this.phase = 0;
-  }
 
-  _readLinear(ring, pos) {
-    const wrapped = ((pos % this.bufSize) + this.bufSize) % this.bufSize;
-    const i0 = wrapped | 0;
-    const i1 = (i0 + 1) & this.mask;
-    const frac = wrapped - i0;
-    return ring[i0] + (ring[i1] - ring[i0]) * frac;
+    // Pre-computed 2048-entry Hann window LUT (zero Math.cos calls in audio thread!)
+    this.lutSize = 2048;
+    this.lutMask = 2047;
+    this.hannLut = new Float32Array(this.lutSize);
+    const twoPiOverN = (Math.PI * 2) / this.lutSize;
+    for (let i = 0; i < this.lutSize; i++) {
+      this.hannLut[i] = 0.5 - 0.5 * Math.cos(i * twoPiOverN);
+    }
   }
 
   process(inputs, outputs, parameters) {
@@ -46,13 +47,18 @@ class KeyLockProcessor extends AudioWorkletProcessor {
 
     const enabled = parameters.enabled[0] > 0.5;
     const factor = parameters.pitchFactor[0]; // 1 / playbackRate
+    const ringL = this.ringL;
+    const ringR = this.ringR;
+    const mask = this.mask;
 
     // Always keep ring buffer warm for click-free engagement
+    let wIdx = this.writeIdx;
     for (let i = 0; i < n; i++) {
-      this.ringL[this.writeIdx] = inL[i];
-      this.ringR[this.writeIdx] = inR[i];
-      this.writeIdx = (this.writeIdx + 1) & this.mask;
+      ringL[wIdx] = inL[i];
+      ringR[wIdx] = inR[i];
+      wIdx = (wIdx + 1) & mask;
     }
+    this.writeIdx = wIdx;
 
     // Transparent zero-latency bypass when Key Lock OFF or pitch near 0%
     if (!enabled || Math.abs(factor - 1.0) < 0.0025) {
@@ -63,30 +69,49 @@ class KeyLockProcessor extends AudioWorkletProcessor {
 
     const win = this.winSize;
     const phaseInc = (1.0 - factor) / win;
-    const baseWrite = (this.writeIdx - n + this.bufSize) & this.mask;
+    const baseWrite = (wIdx - n + this.bufSize) & mask;
+    const hannLut = this.hannLut;
+    const lutSize = this.lutSize;
+    const lutMask = this.lutMask;
+    let phase = this.phase;
 
     for (let i = 0; i < n; i++) {
-      this.phase += phaseInc;
-      if (this.phase >= 1.0) this.phase -= 1.0;
-      else if (this.phase < 0.0) this.phase += 1.0;
+      phase += phaseInc;
+      if (phase >= 1.0) phase -= 1.0;
+      else if (phase < 0.0) phase += 1.0;
 
-      const p1 = this.phase;
-      const p2 = p1 >= 0.5 ? p1 - 0.5 : p1 + 0.5;
+      const p2 = phase >= 0.5 ? phase - 0.5 : phase + 0.5;
 
-      // Raised-cosine (Hann) crossfade weights: w1 + w2 === 1.0 everywhere!
-      const w1 = 0.5 - 0.5 * Math.cos(p1 * Math.PI * 2);
+      // Fast LUT Hann crossfade weights (w1 + w2 === 1.0 everywhere)
+      const w1 = hannLut[(phase * lutSize) & lutMask];
       const w2 = 1.0 - w1;
 
       const curW = baseWrite + i;
-      const d1 = p1 * win + 32;
-      const d2 = p2 * win + 32;
+      const pos1 = curW - (phase * win + 32);
+      const pos2 = curW - (p2 * win + 32);
 
-      const sL = this._readLinear(this.ringL, curW - d1) * w1 + this._readLinear(this.ringL, curW - d2) * w2;
-      const sR = this._readLinear(this.ringR, curW - d1) * w1 + this._readLinear(this.ringR, curW - d2) * w2;
+      // Bitwise wrap + linear interpolation (zero float modulo!)
+      const f1 = Math.floor(pos1);
+      const frac1 = pos1 - f1;
+      const a0 = f1 & mask;
+      const a1 = (a0 + 1) & mask;
 
-      outL[i] = sL;
-      if (outR !== outL) outR[i] = sR;
+      const f2 = Math.floor(pos2);
+      const frac2 = pos2 - f2;
+      const b0 = f2 & mask;
+      const b1 = (b0 + 1) & mask;
+
+      const sL1 = ringL[a0] + (ringL[a1] - ringL[a0]) * frac1;
+      const sL2 = ringL[b0] + (ringL[b1] - ringL[b0]) * frac2;
+      outL[i] = sL1 * w1 + sL2 * w2;
+
+      if (outR !== outL) {
+        const sR1 = ringR[a0] + (ringR[a1] - ringR[a0]) * frac1;
+        const sR2 = ringR[b0] + (ringR[b1] - ringR[b0]) * frac2;
+        outR[i] = sR1 * w1 + sR2 * w2;
+      }
     }
+    this.phase = phase;
 
     return true;
   }

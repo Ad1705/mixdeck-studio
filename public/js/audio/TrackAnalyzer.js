@@ -346,20 +346,27 @@ export class TrackAnalyzer {
     }
 
     const chroma = new Float64Array(12);
-    const frameSize = 2048;
-    const hop = 2048;
-    const maxFrames = Math.min(48, Math.floor((decLen - frameSize) / hop));
+    const frameSize = 1024;
+    const maxFrames = Math.min(32, Math.floor(decLen / frameSize));
     if (maxFrames < 1) return '';
+    const hop = Math.max(frameSize, Math.floor((decLen - frameSize) / Math.max(1, maxFrames - 1)));
 
-    const coeffs = new Float64Array(36);
-    for (let s = 0; s < 36; s++) {
-      const freq = 440 * Math.pow(2, (36 + s - 69) / 12);
-      const omega = (2 * Math.PI * freq) / effSr;
-      coeffs[s] = 2 * Math.cos(omega);
+    // Cache Goertzel coefficients by effective sample rate (zero redundant trig recomputation)
+    const srKey = Math.round(effSr);
+    if (!TrackAnalyzer._goertzelCache) TrackAnalyzer._goertzelCache = new Map();
+    let coeffs = TrackAnalyzer._goertzelCache.get(srKey);
+    if (!coeffs) {
+      coeffs = new Float64Array(36);
+      for (let s = 0; s < 36; s++) {
+        const freq = 440 * Math.pow(2, (36 + s - 69) / 12);
+        coeffs[s] = 2 * Math.cos((2 * Math.PI * freq) / effSr);
+      }
+      TrackAnalyzer._goertzelCache.set(srKey, coeffs);
     }
 
     for (let f = 0; f < maxFrames; f++) {
       const ofs = f * hop;
+      if (ofs + frameSize > decLen) break;
       for (let s = 0; s < 36; s++) {
         const coeff = coeffs[s];
         let s1 = 0;

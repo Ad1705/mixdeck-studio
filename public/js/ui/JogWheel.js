@@ -57,6 +57,9 @@ export class JogWheel {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = this.canvas.getBoundingClientRect();
     const size = Math.max(160, Math.round(rect.width || 210));
+    if (this.size === size && this.dpr === dpr && this._baseCacheSize === size) {
+      return;
+    }
     this.canvas.width = size * dpr;
     this.canvas.height = size * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

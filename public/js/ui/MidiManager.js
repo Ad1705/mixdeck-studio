@@ -229,7 +229,7 @@ function buildNumarkMixtrack3Preset() {
 }
 
 /**
- * Mapping USB-MIDI officiel Hercules DJControl Inpulse 500 (~300 €).
+ * Mapping USB-MIDI officiel Hercules DJControl Inpulse 500.
  * - Mixer global : Ch 1 (0)
  * - Platine A : Ch 2 (1) transport/mixer/jog + Ch 7 (6) 8 Pads
  * - Platine B : Ch 3 (2) transport/mixer/jog + Ch 8 (7) 8 Pads
@@ -274,7 +274,7 @@ function buildHerculesInpulse500Preset() {
 }
 
 /**
- * Mapping USB-MIDI Roland DJ-202 (~300 € · Serato).
+ * Mapping USB-MIDI Roland DJ-202 (Serato).
  * - Deck A : Ch 1 (0) + Ch 5 (4) 8 Pads
  * - Deck B : Ch 2 (1) + Ch 6 (5) 8 Pads
  * - Mixer : Ch 7 (6)
