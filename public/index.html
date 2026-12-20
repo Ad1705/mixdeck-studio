@@ -16,13 +16,13 @@
       <div class="brand">
         <span class="brand-dot"></span>
         <span class="brand-name">MIXDECK <span class="brand-accent">STUDIO</span></span>
-        <div class="model-switcher" title="Changer le modèle de platine (de Minimaliste à Pro Studio, sans couper la musique)">
-          <label for="deck-model-select" class="model-label">MODÈLE</label>
+        <div class="model-switcher" title="Choisir le modèle de platine célèbre à reproduire (sans couper la musique)">
+          <label for="deck-model-select" class="model-label">PLATINE</label>
           <select id="deck-model-select" class="model-select">
-            <option value="minimal">🌱 Minimaliste (Essentiel)</option>
-            <option value="club" selected>🎧 Club (DDJ-400)</option>
-            <option value="performance">🔥 Performance (Stems)</option>
-            <option value="pro">⚡ Pro Studio (Complet)</option>
+            <option value="minimal">🎛️ Pioneer DDJ-200 (Minimal)</option>
+            <option value="club" selected>🎧 Pioneer DDJ-FLX4 / 400</option>
+            <option value="performance">🔥 Traktor S4 / DDJ-1000</option>
+            <option value="pro">⚡ Pioneer CDJ-3000 + DJM-900</option>
           </select>
         </div>
       </div>
@@ -559,7 +559,8 @@
           <input type="file" id="rekordbox-xml-input" accept=".xml,application/xml,text/xml" hidden />
           <button id="btn-audius" class="audius-open-btn" title="Streaming gratuit Audius (sans compte ni clé API) : tendances, recherche et liens audius.co">🎵 Audius</button>
           <button id="btn-soundcloud" class="sc-open-btn" title="Connecter SoundCloud (API officielle OAuth 2.1 — nécessite un compte Artist Pro)">☁️ SC</button>
-          <button id="btn-usb-rekordbox" class="usb-rb-btn" title="Ouvrir une clé USB, une bibliothèque Rekordbox (CDJ / Plus) ou importer/exporter rekordbox.xml">🔌 USB / RB</button>
+          <button id="btn-usb-rekordbox" class="usb-rb-btn" title="Importer une clé USB, une bibliothèque Rekordbox (CDJ / Plus) ou rekordbox.xml">🔌 USB / RB</button>
+          <button id="btn-export-hardware" class="export-hw-btn" title="Exporter vos morceaux, Hot Cues et playlists au format attendu par Pioneer CDJ/Rekordbox, Traktor S4, Serato/Denon ou VirtualDJ">📦 Exporter</button>
           <button id="btn-import-files" class="import-btn" title="Importer des fichiers audio (MP3, WAV, AIFF, FLAC, M4A, OGG)">+ Fichiers</button>
         </div>
       </div>
@@ -584,6 +585,82 @@
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
 
+    <!-- ==================== HARDWARE EXPORT CENTER MODAL ==================== -->
+    <div id="export-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <h2>📦 Exporter vos musiques au format des platines DJ</h2>
+          <button id="btn-close-export" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <div id="export-status-banner" class="usb-status hidden"></div>
+
+          <div class="usb-panel">
+            <h3>1. Choisissez la platine / le logiciel cible</h3>
+            <div class="export-target-grid" id="export-target-grid">
+              <button class="export-target-card active" data-target="pioneer_cdj">
+                <strong>⚡ Pioneer CDJ-3000 / XDJ / DDJ</strong>
+                <span>Clé USB Rekordbox (<code>export.pdb</code> + <code>USBANLZ</code> + <code>rekordbox.xml</code> + <code>Contents/</code>)</span>
+              </button>
+              <button class="export-target-card" data-target="traktor">
+                <strong>🔥 Traktor Kontrol S4 / S2</strong>
+                <span>Collection Native Instruments (<code>collection.nml</code> v19 + Hot Cues <code>CUE_V2</code> + <code>Tracks/</code>)</span>
+              </button>
+              <button class="export-target-card" data-target="serato_denon">
+                <strong>💿 Serato DJ / Denon Prime (Engine DJ)</strong>
+                <span>Playlist universelle <code>playlist.m3u8</code> + <code>rekordbox.xml</code> + <code>Tracks/</code></span>
+              </button>
+              <button class="export-target-card" data-target="virtualdj">
+                <strong>🎚️ VirtualDJ / Hercules / Numark</strong>
+                <span>Base <code>virtualdj_database.xml</code> (BPM, Key, Poi Cues/Loops) + <code>Tracks/</code></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="usb-panel">
+            <h3>2. Options d'export (Pistes, Format Audio &amp; Nom de Playlist)</h3>
+            <div class="export-options-grid">
+              <label class="export-field">
+                <span>Pistes à inclure</span>
+                <select id="export-scope" class="fx-select">
+                  <option value="decks">Platines A &amp; B actives (rapide)</option>
+                  <option value="local_and_decks">Mes pistes importées / USB + Platines actives</option>
+                  <option value="all">Tout le Bac à Disques (y compris pistes Studio)</option>
+                </select>
+              </label>
+              <label class="export-field">
+                <span>Format audio pour la platine</span>
+                <select id="export-audio-fmt" class="fx-select">
+                  <option value="keep">Original (MP3/WAV/AIFF sans reconversion)</option>
+                  <option value="wav">WAV 16-bit 44.1 kHz (100 % compatible CDJ)</option>
+                  <option value="aiff">AIFF 16-bit 44.1 kHz (format club CDJ/XDJ)</option>
+                </select>
+              </label>
+              <label class="export-field">
+                <span>Nom de la playlist</span>
+                <input type="text" id="export-playlist-name" class="usb-path-input" value="MixDeck Soiree" />
+              </label>
+            </div>
+          </div>
+
+          <div class="usb-panel">
+            <h3>3. Exporter en ZIP, en métadonnées seules, ou directement sur votre clé USB</h3>
+            <div class="usb-xml-actions">
+              <button id="btn-export-pack-zip" class="export-hw-btn">📦 Télécharger le Pack complet (.zip audio + base)</button>
+              <button id="btn-export-meta-only" class="import-btn">📄 Fichier base / playlist seul (.xml / .nml / .m3u8)</button>
+            </div>
+            <div class="usb-path-row" style="margin-top:6px">
+              <select id="export-usb-select" class="fx-select" style="min-width:210px">
+                <option value="">Choisir une clé USB branchée…</option>
+              </select>
+              <input type="text" id="export-usb-path" class="usb-path-input mono" placeholder="Ou chemin dossier / clé USB (ex: /media/...)" />
+              <button id="btn-export-to-usb" class="usb-rb-btn">💾 Écrire sur la clé USB</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Floating Coach HUD (during active Tutorial or Exercise) -->
     <aside id="coach-hud" class="coach-hud hidden" aria-live="polite"></aside>
 
@@ -604,11 +681,11 @@
               <button class="keys-tab-btn academy-tab-btn" data-tab="exercises">🎯 Exercices pratiques (8 défis)</button>
             </div>
             <div class="academy-model-filters">
-              <button class="lib-filter-btn academy-model-pill active" data-model="all">Tous</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="minimal">🌱 Minimal</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="club">🎧 Club</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="performance">🔥 Perf</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="pro">⚡ Pro</button>
+              <button class="lib-filter-btn academy-model-pill active" data-model="all">Toutes</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="minimal">🎛️ DDJ-200</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="club">🎧 DDJ-FLX4</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="performance">🔥 Traktor S4</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="pro">⚡ CDJ-3000</button>
             </div>
           </div>
           <div id="academy-content" class="academy-grid"></div>

@@ -36,11 +36,16 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
 
 ## Fonctionnalités principales
 
-- **4 Modèles de Platines (changement en 1 clic sans couper la musique)** :
-  - **🌱 Minimaliste** : interface épurée avec grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes et Crossfader.
-  - **🎧 Club (DDJ-400)** *(par défaut)* : l'essentiel pour mixer en soirée (4 Hot Cues, Auto-Loop, Filtre, EQ Kill, Beat FX).
-  - **🔥 Performance (Stems)** : ajoute les 8 Hot Cues, Stems Hybrides, Beat Jump, Slip Mode et Sampler.
-  - **⚡ Pro Studio (Complet)** : 100 % des contrôles (Beatgrid Shift, Vinyl Brake, Split Mono, Crossfader Reverse…).
+- **4 Modèles de Platines célèbres (changement en 1 clic sans couper la musique)** :
+  - **🎛️ Pioneer DDJ-200** *(Minimal)* : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes et Crossfader.
+  - **🎧 Pioneer DDJ-FLX4 / 400** *(Club — par défaut)* : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill, Beat FX.
+  - **🔥 Traktor Kontrol S4 / DDJ-1000** *(Performance)* : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip Mode et Sampler.
+  - **⚡ Pioneer CDJ-3000 + DJM-900NXS2** *(Pro Studio)* : 100 % des contrôles club (*Beatgrid Shift*, *Vinyl Brake*, *Split Mono*, *Crossfader Reverse*…).
+- **📦 Exportateur Multi-Platines (ZIP ou écriture directe sur clé USB)** :
+  - **Pioneer CDJ-3000 / XDJ / DDJ** : génère la clé USB complète (`PIONEER/rekordbox/export.pdb` + `PIONEER/USBANLZ/*.DAT/.EXT` + `rekordbox.xml` + `Contents/` en **Original, WAV 16-bit ou AIFF 16-bit 44.1 kHz** compatible CDJ).
+  - **Traktor Kontrol S4 / S2** : exporte `collection.nml` v19 (avec `CUE_V2` Hot Cues, Beatgrids & Playlists) + `Tracks/`.
+  - **Serato DJ / Denon Prime (Engine DJ)** : exporte `playlist.m3u8` + `Tracks/`.
+  - **VirtualDJ / Hercules / Numark** : exporte `virtualdj_database.xml` (`Tags`, `Scan`, `Poi` Cues/Loops) + `Tracks/`.
 - **2 Platines indépendantes (A & B)** :
   - **Plateaux Jog Wheel interactifs** : zone centrale vinyle pour le *Scratch* (avant & arrière) et le calage, bordure métallique pour le *Pitch Bend* temporaire, mode `VINYL` / `CDJ`, effet frein vinyle (`BRAKE`) et lecture inversée (`REV` / Censor).
   - **Formes d'onde parallèles 3 bandes (RGB)** synchronisées en temps réel avec grille rythmique (*Beatgrid*), zoom, et vue d'ensemble cliquable (*Needle Drop*).

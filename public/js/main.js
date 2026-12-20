@@ -102,6 +102,7 @@ class MixDeckApp {
     this._bindSetlistModal();
     this._bindAutoMix();
     this._bindStemsAiModal();
+    this._bindHardwareExportModal();
     this.academy = new AcademyManager(this);
 
     // Unlock Web Audio on first user gesture
@@ -1140,10 +1141,10 @@ class MixDeckApp {
     if (!appEl || !selectEl) return;
 
     const MODEL_INFO = {
-      minimal: 'Modèle Minimaliste : platines épurées (Play, Cue, Sync, Pitch, EQ 3 bandes, Crossfader)',
-      club: 'Modèle Club (DDJ-400) : 4 Hot Cues, Auto-Loop, Filtre, EQ Kill & Beat FX',
-      performance: 'Modèle Performance : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
-      pro: 'Modèle Pro Studio : 100 % des contrôles débloqués (CDJ-3000 + DJM-900NXS2)',
+      minimal: '🎛️ Pioneer DDJ-200 (Minimal) : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
+      club: '🎧 Pioneer DDJ-FLX4 / 400 : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
+      performance: '🔥 Traktor Kontrol S4 / DDJ-1000 : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
+      pro: '⚡ Pioneer CDJ-3000 + DJM-900NXS2 : 100 % des contrôles club (Beatgrid Shift, Brake, Split Mono…)',
     };
 
     const applyModel = (model, silent = false) => {
@@ -1177,6 +1178,205 @@ class MixDeckApp {
     selectEl.addEventListener('change', () => {
       applyModel(selectEl.value, false);
     });
+  }
+
+  // ==================== HARDWARE EXPORT CENTER MODAL ====================
+
+  _bindHardwareExportModal() {
+    const modal = document.getElementById('export-modal');
+    const openBtn = document.getElementById('btn-export-hardware');
+    const closeBtn = document.getElementById('btn-close-export');
+    const statusBox = document.getElementById('export-status-banner');
+    const targetCards = document.querySelectorAll('#export-target-grid .export-target-card');
+    const scopeSel = document.getElementById('export-scope');
+    const fmtSel = document.getElementById('export-audio-fmt');
+    const plInput = document.getElementById('export-playlist-name');
+    const usbSel = document.getElementById('export-usb-select');
+    const usbPathInput = document.getElementById('export-usb-path');
+    const zipBtn = document.getElementById('btn-export-pack-zip');
+    const metaBtn = document.getElementById('btn-export-meta-only');
+    const usbBtn = document.getElementById('btn-export-to-usb');
+
+    if (!modal || !openBtn) return;
+
+    let selectedTarget = 'pioneer_cdj';
+
+    const setStatus = (msg, isError = false) => {
+      statusBox.textContent = msg;
+      statusBox.classList.remove('hidden', 'error', 'success');
+      statusBox.classList.add(isError ? 'error' : 'success');
+    };
+
+    const selectTarget = (t) => {
+      selectedTarget = t;
+      targetCards.forEach((c) => c.classList.toggle('active', c.dataset.target === t));
+    };
+
+    targetCards.forEach((card) => {
+      card.addEventListener('click', () => selectTarget(card.dataset.target));
+    });
+
+    const refreshUsbList = async () => {
+      try {
+        const res = await fetch('/api/usb-drives');
+        const data = await res.json();
+        usbSel.innerHTML = '<option value="">Choisir une clé USB branchée…</option>';
+        for (const d of data.drives || []) {
+          const opt = document.createElement('option');
+          opt.value = d.path;
+          opt.textContent = `💾 ${d.name} (${d.path})`;
+          usbSel.appendChild(opt);
+        }
+      } catch (_) {}
+    };
+
+    usbSel.addEventListener('change', () => {
+      if (usbSel.value) usbPathInput.value = usbSel.value;
+    });
+
+    openBtn.addEventListener('click', () => {
+      const curModel = document.getElementById('app')?.dataset.deckModel || 'club';
+      selectTarget(curModel === 'performance' ? 'traktor' : 'pioneer_cdj');
+      statusBox.classList.add('hidden');
+      modal.classList.remove('hidden');
+      refreshUsbList();
+    });
+
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    const arrayBufToBase64 = (buf) => {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    };
+
+    const collectTracksPayload = async (includeAudio) => {
+      this._persistDeckCuesToLibrary('A');
+      this._persistDeckCuesToLibrary('B');
+
+      const scope = scopeSel.value;
+      const deckIds = new Set([this.engine.deckA.trackMeta?.id, this.engine.deckB.trackMeta?.id].filter(Boolean));
+
+      let picked = [];
+      if (scope === 'decks') {
+        picked = this.library.tracks.filter((t) => deckIds.has(t.id));
+      } else if (scope === 'local_and_decks') {
+        picked = this.library.tracks.filter((t) => t.source !== 'demo' || deckIds.has(t.id));
+      } else {
+        picked = [...this.library.tracks];
+      }
+
+      const payload = [];
+      for (const t of picked) {
+        const entry = {
+          title: t.title,
+          artist: t.artist,
+          genre: t.genre,
+          bpm: t.bpm || 120,
+          firstBeat: t.firstBeat || 0,
+          key: t.key && t.key !== '—' ? t.key : '',
+          duration: t.duration || 0,
+          abs_path: t.abs_path || '',
+          filename: t.filename || `${t.title}.wav`,
+          url: t.url || '',
+          cuePoint: t.cuePoint || 0,
+          hotCues: t.hotCues || [],
+          loopStart: t.loopStart ?? null,
+          loopEnd: t.loopEnd ?? null,
+        };
+
+        if (includeAudio && !t.url?.startsWith('/api/audio/') && !t.url?.startsWith('/tracks/')) {
+          if (t.file) {
+            const ab = await t.file.arrayBuffer();
+            entry.audio_b64 = arrayBufToBase64(ab);
+            const extMatch = t.file.name.match(/\.[^.]+$/);
+            entry.audio_ext = extMatch ? extMatch[0].toLowerCase() : '.mp3';
+          } else if (t.source === 'demo') {
+            const audioBuf = await DemoSynthesizer.renderTrack(t.demoId, this.engine.ctx);
+            const wavBlob = this._audioBufferToWavBlob(audioBuf);
+            entry.audio_b64 = arrayBufToBase64(await wavBlob.arrayBuffer());
+            entry.audio_ext = '.wav';
+          }
+        }
+        payload.push(entry);
+      }
+      return payload;
+    };
+
+    const runExport = async (mode) => {
+      const destPath = usbPathInput.value.trim();
+      if (mode === 'usb_dir' && !destPath) {
+        setStatus('Sélectionnez une clé USB branchée ou saisissez un chemin de dossier.', true);
+        return;
+      }
+
+      setStatus(
+        mode === 'metadata_only'
+          ? 'Génération du fichier de métadonnées & Hot Cues…'
+          : 'Préparation des pistes audio et de la base platine (conversion CDJ si demandée)…'
+      );
+
+      try {
+        const tracks = await collectTracksPayload(mode !== 'metadata_only');
+        if (tracks.length === 0) {
+          setStatus('Aucune piste disponible pour cette sélection.', true);
+          return;
+        }
+
+        const res = await fetch('/api/export/hardware', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            target: selectedTarget,
+            mode,
+            audio_format: fmtSel.value,
+            playlist_name: plInput.value.trim() || 'MixDeck Soiree',
+            dest_path: destPath,
+            tracks,
+          }),
+        });
+
+        if (mode === 'usb_dir') {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Échec écriture USB');
+          setStatus(`✓ ${data.tracks_count} piste(s) (${data.files_written} fichiers) exportées directement vers ${data.dest_path} !`);
+          this.showToast(`Export ${data.target_name} écrit sur la clé USB !`, 4000);
+          return;
+        }
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const fnMatch = cd.match(/filename="([^"]+)"/);
+        const filename = fnMatch ? fnMatch[1] : `MixDeck-Export-${selectedTarget}.zip`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+        setStatus(`✓ Export téléchargé : ${filename} (${tracks.length} pistes avec Hot Cues, BPM & Beatgrids) !`);
+        this.showToast(`Export prêt : ${filename}`, 4000);
+      } catch (err) {
+        setStatus(`Erreur : ${err.message}`, true);
+      }
+    };
+
+    zipBtn.addEventListener('click', () => runExport('zip'));
+    metaBtn.addEventListener('click', () => runExport('metadata_only'));
+    usbBtn.addEventListener('click', () => runExport('usb_dir'));
   }
 
   // ==================== USB & REKORDBOX MODAL ====================

@@ -12,8 +12,8 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-minimal',
     model: 'minimal',
-    badge: '🌱 Minimaliste',
-    title: 'Les Fondations du Mix DJ',
+    badge: '🎛️ Pioneer DDJ-200',
+    title: 'Les Fondations du Mix DJ (DDJ-200)',
     duration: '3 min',
     summary: 'Maîtrisez Play/Cue, le tempo (BPM), la lecture des waveforms, l\'EQ 3 bandes et le Crossfader.',
     steps: [
@@ -58,8 +58,8 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-club',
     model: 'club',
-    badge: '🎧 Club (DDJ-400)',
-    title: 'Transitions de Soirée Propres',
+    badge: '🎧 Pioneer DDJ-FLX4 / 400',
+    title: 'Transitions de Soirée (DDJ-FLX4 / 400)',
     duration: '4 min',
     summary: 'Utilisez les 4 Hot Cues, l\'Auto-Loop, le Filtre Color FX, les EQ Kill et le Beat FX.',
     steps: [
@@ -104,8 +104,8 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-performance',
     model: 'performance',
-    badge: '🔥 Performance',
-    title: 'Stems, Mashups & Créativité Live',
+    badge: '🔥 Traktor S4 / DDJ-1000',
+    title: 'Stems, Mashups & Créativité (Traktor S4)',
     duration: '4 min',
     summary: 'Créez des mashups en direct avec les Stems, utilisez Beat Jump, Slip Mode et le Sampler.',
     steps: [
@@ -144,8 +144,8 @@ export const DECK_TUTORIALS = [
   {
     id: 'tut-pro',
     model: 'pro',
-    badge: '⚡ Pro Studio',
-    title: 'Maîtrise CDJ-3000 & Préparation Club',
+    badge: '⚡ Pioneer CDJ-3000 + DJM-900',
+    title: 'Maîtrise CDJ-3000 & Export Club',
     duration: '4 min',
     summary: 'Beatgrid Shift, Mode Aveugle à l\'oreille, Split Mono, Rekordbox USB et enregistrement de set.',
     steps: [
@@ -174,10 +174,10 @@ export const DECK_TUTORIALS = [
         tip: 'Ouvrez 📜 Setlist en fin de session pour exporter la liste complète de tous vos morceaux joués.',
       },
       {
-        title: '5. Exporter vos repères vers Rekordbox (USB)',
-        selector: '#btn-usb-rekordbox',
-        text: 'Branchez votre clé USB DJ et cliquez sur 🔌 USB / RB pour mixer vos vrais morceaux Rekordbox (.mp3, .wav, .aiff). Vous pouvez même exporter les nouveaux Hot Cues préparés ici en rekordbox.xml pour les retrouver sur CDJ le soir de la fête !',
-        tip: 'N\'oubliez pas : vous pouvez personnaliser chaque touche clavier dans ⌨️ Raccourcis.',
+        title: '5. Exporter vos musiques pour vraies platines',
+        selector: '#btn-export-hardware',
+        text: 'Cliquez sur 📦 Exporter pour préparer votre clé USB ou un pack ZIP dans le format exact attendu par votre platine : Pioneer CDJ-3000 (export.pdb + USBANLZ + rekordbox.xml + WAV/AIFF), Traktor S4 (collection.nml), Serato / Denon Prime (.m3u8) ou VirtualDJ (.xml) !',
+        tip: 'Vous pouvez aussi brancher une clé USB Rekordbox existante via 🔌 USB / RB pour vous entraîner dessus.',
       },
     ],
   },

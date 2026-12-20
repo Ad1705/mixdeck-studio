@@ -1678,6 +1678,74 @@ html, body {
   color: #ffffff;
 }
 
+.export-hw-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--amber);
+  background: rgba(255, 171, 0, 0.2);
+  color: #ffd54f;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.export-hw-btn:hover {
+  background: rgba(255, 171, 0, 0.36);
+  color: #ffffff;
+}
+
+.export-target-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.export-target-card {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: #141a29;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.export-target-card strong {
+  font-size: 11.5px;
+}
+
+.export-target-card span {
+  font-size: 10px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.export-target-card.active {
+  border-color: var(--amber);
+  background: rgba(255, 171, 0, 0.14);
+  box-shadow: 0 0 12px rgba(255, 171, 0, 0.22);
+}
+
+.export-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.export-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
 .playlist-select {
   background: var(--bg-inset);
   color: var(--text-primary);
@@ -2233,9 +2301,14 @@ body.show-key-badges .key-hint-badge {
    DECK MODELS / PRESETS (Minimaliste -> Club -> Performance -> Pro Studio)
    ============================================================================ */
 
-/* --- 1. MINIMALISTE (Essentiel, spacieux, zéro surcharge) --- */
+/* --- 1. PIONEER DDJ-200 (Minimaliste, épuré, grands Jog Wheels) --- */
 .dj-app[data-deck-model="minimal"] .console-grid {
   grid-template-columns: minmax(0, 1fr) 280px minmax(0, 1fr);
+}
+
+.dj-app[data-deck-model="minimal"] .deck {
+  background: linear-gradient(180deg, #121722 0%, #0b0e16 100%);
+  border-top-width: 3px;
 }
 
 .dj-app[data-deck-model="minimal"] .jog-container,
@@ -2320,7 +2393,7 @@ body.show-key-badges .key-hint-badge {
   height: 214px;
 }
 
-/* --- 3. PERFORMANCE (Stems, 8 Hot Cues, Beat Jump, Slip, Sampler — sans encombrement Grid/Brake) --- */
+/* --- 3. TRAKTOR KONTROL S4 / DDJ-1000 (Performance, Stems, 8 Hot Cues, Beat Jump, Slip, Sampler) --- */
 .dj-app[data-deck-model="performance"] .grid-shift-group,
 .dj-app[data-deck-model="performance"] #a-brake-btn,
 .dj-app[data-deck-model="performance"] #b-brake-btn,
@@ -2328,20 +2401,34 @@ body.show-key-badges .key-hint-badge {
   display: none !important;
 }
 
+.dj-app[data-deck-model="performance"] .deck {
+  background: linear-gradient(180deg, #10131e 0%, #080a10 100%);
+}
+
 .dj-app[data-deck-model="performance"] .deck-a {
-  border-top-color: #00e5ff;
-  box-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.2);
+  border-top: 3px solid #2979ff;
+  box-shadow: inset 0 1px 0 rgba(41, 121, 255, 0.3);
 }
 
 .dj-app[data-deck-model="performance"] .deck-b {
-  border-top-color: #cc0fe0;
-  box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.25);
+  border-top: 3px solid #cc0fe0;
+  box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.3);
 }
 
-/* --- 4. PRO STUDIO (CDJ-3000 + DJM-900NXS2 : 100 % des contrôles affichés) --- */
+/* --- 4. PIONEER CDJ-3000 + DJM-900NXS2 (Standard Club Pro : 100 % des contrôles) --- */
 .dj-app[data-deck-model="pro"] .model-select {
   border-color: var(--amber);
   color: #ffd54f;
+}
+
+.dj-app[data-deck-model="pro"] .deck {
+  background: linear-gradient(180deg, #171b26 0%, #0c0f17 100%);
+  border-color: rgba(203, 213, 225, 0.22);
+}
+
+.dj-app[data-deck-model="pro"] .mixer {
+  border-color: rgba(255, 171, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 171, 0, 0.16);
 }
 
 /* ============================================================================

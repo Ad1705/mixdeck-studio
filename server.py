@@ -9,6 +9,7 @@ Serveur local léger (zéro dépendance) pour MixDeck Studio — Simulateur de P
 - Sert les fichiers audio via /api/audio/<token> avec conversion AIFF/AIFF-C -> WAV transparente
 """
 
+import base64
 from collections import OrderedDict
 import hashlib
 import http.server
@@ -27,6 +28,15 @@ from typing import Dict, Optional
 
 from aiff_converter import aiff_file_to_wav_bytes
 from audius_client import AudiusClient, AudiusError
+from hardware_exporter import (
+    HARDWARE_PROFILES,
+    build_hardware_export_files,
+    generate_m3u8,
+    generate_traktor_nml,
+    generate_virtualdj_xml,
+    pack_files_to_zip_bytes,
+    write_files_to_directory,
+)
 from rekordbox_parser import (
     AUDIO_EXTENSIONS,
     detect_usb_mounts,
@@ -409,6 +419,10 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._handle_export_xml()
             return
 
+        if path == "/api/export/hardware":
+            self._handle_hardware_export()
+            return
+
         if path == "/api/soundcloud/config":
             try:
                 body = self._read_json_body()
@@ -588,6 +602,123 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(payload)
         except Exception as e:
             self._send_json({"error": f"Erreur export rekordbox.xml : {e}"}, status=500)
+
+    def _resolve_export_track_audio(self, track: dict, include_audio: bool):
+        if not include_audio:
+            return None, Path(track.get("filename") or "track.wav").suffix or ".wav"
+
+        # 1. Server-registered USB/local file via /api/audio/<token>
+        url = str(track.get("url") or "")
+        if url.startswith("/api/audio/"):
+            tok = url[len("/api/audio/") :].strip("/")
+            p = lookup_audio_file(tok)
+            if p and p.is_file():
+                return p.read_bytes(), p.suffix.lower()
+
+        # 2. Local ./tracks/ file
+        if url.startswith("/tracks/"):
+            rel = urllib.parse.unquote(url[len("/tracks/") :])
+            try:
+                p = (TRACKS_DIR / rel).resolve()
+                p.relative_to(TRACKS_DIR.resolve())
+                if p.is_file():
+                    return p.read_bytes(), p.suffix.lower()
+            except Exception:
+                pass
+
+        # 3. Direct abs_path on disk
+        abs_p = track.get("abs_path")
+        if abs_p:
+            p = Path(abs_p)
+            if p.is_file():
+                return p.read_bytes(), p.suffix.lower()
+
+        # 4. Inline base64 audio from browser (Studio demo / browser-dropped file)
+        if track.get("audio_b64"):
+            raw = base64.b64decode(track["audio_b64"])
+            ext = str(track.get("audio_ext") or ".wav")
+            return raw, ext
+
+        return None, Path(track.get("filename") or "track.wav").suffix or ".wav"
+
+    def _handle_hardware_export(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 250 * 1024 * 1024:
+                self._send_json({"error": "Requête d'export invalide ou trop volumineuse."}, status=400)
+                return
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+
+            target = str(body.get("target") or "pioneer_cdj")
+            mode = str(body.get("mode") or "metadata_only")  # metadata_only | zip | usb_dir
+            audio_format = str(body.get("audio_format") or "keep")  # keep | wav | aiff
+            playlist_name = str(body.get("playlist_name") or "MixDeck Studio Set").strip() or "MixDeck Studio Set"
+            tracks = body.get("tracks") or []
+
+            if not tracks:
+                self._send_json({"error": "Aucune piste sélectionnée pour l'export."}, status=400)
+                return
+
+            if mode == "metadata_only":
+                if target == "traktor":
+                    content = generate_traktor_nml(tracks, playlist_name).encode("utf-8")
+                    fname, ctype = "collection.nml", "application/xml; charset=utf-8"
+                elif target == "virtualdj":
+                    content = generate_virtualdj_xml(tracks).encode("utf-8")
+                    fname, ctype = "virtualdj_database.xml", "application/xml; charset=utf-8"
+                elif target == "serato_denon":
+                    content = generate_m3u8(tracks, playlist_name).encode("utf-8")
+                    fname, ctype = "mixdeck-set.m3u8", "audio/x-mpegurl; charset=utf-8"
+                else:
+                    content = generate_rekordbox_xml(tracks).encode("utf-8")
+                    fname, ctype = "rekordbox.xml", "application/xml; charset=utf-8"
+
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+                return
+
+            # Full audio + hardware metadata pack (ZIP or direct write to USB drive)
+            tracks_with_audio = []
+            for t in tracks:
+                raw_bytes, ext = self._resolve_export_track_audio(t, include_audio=True)
+                tracks_with_audio.append((t, raw_bytes, ext))
+
+            files_map = build_hardware_export_files(target, tracks_with_audio, audio_format, playlist_name)
+
+            if mode == "usb_dir":
+                dest_raw = str(body.get("dest_path") or "").strip()
+                if not dest_raw:
+                    self._send_json({"error": "Chemin de clé USB ou dossier de destination manquant."}, status=400)
+                    return
+                dest_dir = Path(os.path.expanduser(dest_raw)).resolve()
+                if not dest_dir.exists() or not dest_dir.is_dir():
+                    self._send_json({"error": f"Dossier / clé USB introuvable : {dest_dir}"}, status=404)
+                    return
+                written = write_files_to_directory(dest_dir, files_map)
+                self._send_json({
+                    "ok": True,
+                    "target_name": HARDWARE_PROFILES.get(target, {}).get("name", target),
+                    "files_written": written,
+                    "tracks_count": len(tracks),
+                    "dest_path": str(dest_dir),
+                })
+                return
+
+            # Default: downloadable ZIP pack ready to unzip onto USB stick
+            zip_bytes = pack_files_to_zip_bytes(files_map)
+            zip_name = f"MixDeck-Export-{target}.zip"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{zip_name}"')
+            self.send_header("Content-Length", str(len(zip_bytes)))
+            self.end_headers()
+            self.wfile.write(zip_bytes)
+        except Exception as e:
+            self._send_json({"error": f"Erreur lors de l'export platine : {e}"}, status=500)
 
     def _handle_sc_callback(self, query_str: str):
         qs = urllib.parse.parse_qs(query_str)
