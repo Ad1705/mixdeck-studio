@@ -1,5 +1,6 @@
 /**
  * VUMeter — VU-mètre LED segmenté temps réel avec maintien de crête (Peak Hold).
+ * Optimisé : n'écrit dans le DOM que lorsque le nombre de LEDs actives ou la crête change.
  */
 export class VUMeter {
   constructor(container, segments = 14) {
@@ -8,13 +9,14 @@ export class VUMeter {
     this.peak = 0;
     this.peakHoldFrames = 0;
     this._leds = [];
+    this._lastActive = -1;
+    this._lastPeakIdx = -2;
     this._build();
   }
 
   _build() {
     this.container.classList.add('vu-meter');
     this.container.innerHTML = '';
-    // Top segment is index segments-1 (red clip), bottom is 0 (green)
     for (let i = this.segments - 1; i >= 0; i--) {
       const led = document.createElement('div');
       led.className = 'vu-led';
@@ -28,8 +30,8 @@ export class VUMeter {
   }
 
   update(level) {
-    // Convert linear amplitude to perceptual meter ratio (0..1)
-    const norm = Math.max(0, Math.min(1, Math.pow(level, 0.65)));
+    const safeLevel = Number.isFinite(level) && level > 0 ? level : 0;
+    const norm = Math.max(0, Math.min(1, Math.pow(safeLevel, 0.65)));
     if (norm >= this.peak) {
       this.peak = norm;
       this.peakHoldFrames = 24;
@@ -40,10 +42,19 @@ export class VUMeter {
     }
 
     const activeCount = Math.round(norm * this.segments);
-    const peakIndex = Math.min(this.segments - 1, Math.round(this.peak * this.segments) - 1);
+    const peakIndex = this.peak > 0.05
+      ? Math.min(this.segments - 1, Math.round(this.peak * this.segments) - 1)
+      : -1;
+
+    // Fast path: zero DOM writes if LED state is identical to previous frame
+    if (activeCount === this._lastActive && peakIndex === this._lastPeakIdx) {
+      return;
+    }
+    this._lastActive = activeCount;
+    this._lastPeakIdx = peakIndex;
 
     for (let i = 0; i < this.segments; i++) {
-      const isLit = i < activeCount || (i === peakIndex && this.peak > 0.05);
+      const isLit = i < activeCount || i === peakIndex;
       this._leds[i].classList.toggle('lit', isLit);
     }
   }

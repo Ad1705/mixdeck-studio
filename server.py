@@ -9,6 +9,7 @@ Serveur local léger (zéro dépendance) pour MixDeck Studio — Simulateur de P
 - Sert les fichiers audio via /api/audio/<token> avec conversion AIFF/AIFF-C -> WAV transparente
 """
 
+from collections import OrderedDict
 import hashlib
 import http.server
 import json
@@ -158,6 +159,28 @@ mimetypes.add_type("audio/aiff", ".aif")
 _REGISTRY_LOCK = threading.Lock()
 _FILE_REGISTRY: Dict[str, Path] = {}
 
+# Small LRU cache for AIFF -> WAV conversions (instant reload of recently converted AIFF tracks)
+_AIFF_CACHE_LOCK = threading.Lock()
+_AIFF_WAV_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
+_AIFF_CACHE_MAX_ITEMS = 4
+
+
+def _get_cached_aiff_wav(target: Path) -> bytes:
+    st = target.stat()
+    cache_key = f"{target}:{st.st_mtime_ns}:{st.st_size}"
+    with _AIFF_CACHE_LOCK:
+        cached = _AIFF_WAV_CACHE.get(cache_key)
+        if cached is not None:
+            _AIFF_WAV_CACHE.move_to_end(cache_key)
+            return cached
+    wav_bytes = aiff_file_to_wav_bytes(target)
+    with _AIFF_CACHE_LOCK:
+        _AIFF_WAV_CACHE[cache_key] = wav_bytes
+        _AIFF_WAV_CACHE.move_to_end(cache_key)
+        while len(_AIFF_WAV_CACHE) > _AIFF_CACHE_MAX_ITEMS:
+            _AIFF_WAV_CACHE.popitem(last=False)
+    return wav_bytes
+
 
 def register_audio_file(abs_path: str) -> str:
     """Enregistre un chemin audio local/USB et retourne un token opaque pour /api/audio/<token>."""
@@ -204,8 +227,8 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         ext = target.suffix.lower()
         try:
             if ext in (".aiff", ".aif", ".aifc"):
-                # Convert AIFF/AIFF-C to standard WAV on the fly for 100% browser compatibility
-                data = aiff_file_to_wav_bytes(target)
+                # Convert AIFF/AIFF-C to standard WAV on the fly (with LRU cache)
+                data = _get_cached_aiff_wav(target)
                 ctype = "audio/wav"
             else:
                 data = target.read_bytes()
@@ -214,11 +237,14 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json({"error": f"Erreur lecture/conversion audio : {e}"}, status=500)
             return
 
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)

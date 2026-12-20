@@ -36,6 +36,18 @@ class MixDeckApp {
     this.autoMixBusy = false;
     this._recentAutoMixIds = [];
 
+    // Load generation counters to prevent race conditions on rapid track clicks
+    this._loadSeq = { A: 0, B: 0 };
+
+    // Cached DOM references for zero-lookup 60fps render loop
+    this._dom = {
+      A: this._cacheDeckDom('a'),
+      B: this._cacheDeckDom('b'),
+      phaseInd: document.getElementById('phase-indicator'),
+      phaseStatus: document.getElementById('phase-status'),
+      recLabel: document.getElementById('rec-label'),
+    };
+
     // UI references
     this.toastEl = document.getElementById('toast');
     this._toastTimer = null;
@@ -232,7 +244,35 @@ class MixDeckApp {
     return this.engine.ctx.decodeAudioData(arrayBuffer);
   }
 
+  _cacheDeckDom(p) {
+    const playBtn = document.getElementById(`${p}-play`);
+    return {
+      playBtn,
+      playIcon: playBtn.querySelector('.play-icon'),
+      time: document.getElementById(`${p}-time`),
+      remain: document.getElementById(`${p}-remain`),
+      barbeat: document.getElementById(`${p}-barbeat`),
+      bpm: document.getElementById(`${p}-bpm`),
+      pitchVal: document.getElementById(`${p}-pitch-val`),
+      syncBtn: document.getElementById(`${p}-sync`),
+    };
+  }
+
+  _setText(el, val) {
+    if (el._lastText === val) return;
+    el._lastText = val;
+    el.textContent = val;
+  }
+
+  _toggleClass(el, cls, active) {
+    const key = `_cls_${cls}`;
+    if (el[key] === active) return;
+    el[key] = active;
+    el.classList.toggle(cls, active);
+  }
+
   async loadTrackToDeck(trackItem, deckId, opts = {}) {
+    const seq = ++this._loadSeq[deckId];
     const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
     const prefix = deckId.toLowerCase();
     const titleEl = document.getElementById(`${prefix}-title`);
@@ -268,6 +308,9 @@ class MixDeckApp {
       } else {
         throw new Error('Source audio non supportée ou fichier introuvable');
       }
+
+      // Abort silently if a newer track load was requested on this deck while fetching/decoding
+      if (this._loadSeq[deckId] !== seq) return;
 
       const analysis = TrackAnalyzer.analyze(audioBuffer, hints);
       const savedHasCues = savedEntry && Array.isArray(savedEntry.hotCues) && savedEntry.hotCues.some(Boolean);
@@ -2065,78 +2108,70 @@ class MixDeckApp {
   }
 
   _updateDeckReadouts(deckId, deck, otherDeck) {
-    const p = deckId.toLowerCase();
-    const playBtn = document.getElementById(`${p}-play`);
-    playBtn.classList.toggle('playing', deck.isPlaying && !deck.cuePreviewing);
-    playBtn.querySelector('.play-icon').textContent = (deck.isPlaying && !deck.cuePreviewing) ? '❚❚' : '▶';
+    const d = this._dom[deckId];
+    const isActuallyPlaying = deck.isPlaying && !deck.cuePreviewing;
+    this._toggleClass(d.playBtn, 'playing', isActuallyPlaying);
+    this._setText(d.playIcon, isActuallyPlaying ? '❚❚' : '▶');
 
     if (!deck.buffer) return;
 
     const cur = deck.getCurrentTime();
     const rem = Math.max(0, deck.duration - cur);
 
-    document.getElementById(`${p}-time`).textContent = this._formatTimeDeci(cur);
-    document.getElementById(`${p}-remain`).textContent = `-${this._formatMinSec(rem)}`;
+    this._setText(d.time, this._formatTimeDeci(cur));
+    this._setText(d.remain, `-${this._formatMinSec(rem)}`);
 
     const { bar, beat } = deck.getBarBeat();
-    document.getElementById(`${p}-barbeat`).textContent = this.blindMode ? '--.-' : `${bar}.${beat}`;
-
-    const bpmEl = document.getElementById(`${p}-bpm`);
-    bpmEl.textContent = this.blindMode ? '---.-' : deck.getEffectiveBpm().toFixed(1);
+    this._setText(d.barbeat, this.blindMode ? '--.-' : `${bar}.${beat}`);
+    this._setText(d.bpm, this.blindMode ? '---.-' : deck.getEffectiveBpm().toFixed(1));
 
     const sign = deck.pitchPercent >= 0 ? '+' : '';
-    document.getElementById(`${p}-pitch-val`).textContent = `${sign}${deck.pitchPercent.toFixed(2)}%`;
+    this._setText(d.pitchVal, `${sign}${deck.pitchPercent.toFixed(2)}%`);
 
-    // Sync glow if within 0.15 BPM of opposite deck
-    const syncBtn = document.getElementById(`${p}-sync`);
     const isSynced = !this.blindMode && otherDeck.buffer && Math.abs(deck.getEffectiveBpm() - otherDeck.getEffectiveBpm()) < 0.15;
-    syncBtn.classList.toggle('synced', isSynced);
+    this._toggleClass(d.syncBtn, 'synced', isSynced);
   }
 
   _updatePhaseMeter() {
-    const ind = document.getElementById('phase-indicator');
-    const status = document.getElementById('phase-status');
+    const ind = this._dom.phaseInd;
+    const status = this._dom.phaseStatus;
     const dA = this.engine.deckA;
     const dB = this.engine.deckB;
 
+    let left = '50%';
+    let bg = '#64748b';
+    let txt = 'EN ATTENTE';
+    let txtColor = '#94a3b8';
+
     if (this.blindMode) {
-      ind.style.left = '50%';
-      ind.style.background = '#64748b';
-      status.textContent = 'MASQUÉ';
-      status.style.color = '#64748b';
-      return;
+      txt = 'MASQUÉ';
+      txtColor = '#64748b';
+    } else if (dA.isPlaying && dB.isPlaying && dA.baseBpm && dB.baseBpm) {
+      let diff = dB.getBeatPhase() - dA.getBeatPhase();
+      if (diff > 0.5) diff -= 1;
+      if (diff < -0.5) diff += 1;
+
+      left = `${(50 + diff * 80).toFixed(1)}%`;
+      const absDiff = Math.abs(diff);
+      if (absDiff < 0.06) {
+        bg = '#00e676';
+        txt = 'CALÉ ✓';
+        txtColor = '#00e676';
+      } else if (absDiff < 0.18) {
+        bg = '#ffab00';
+        txt = diff > 0 ? 'B AVANCE' : 'B RETARD';
+        txtColor = '#ffab00';
+      } else {
+        bg = '#ff3b5c';
+        txt = 'DÉCALÉ';
+        txtColor = '#ff3b5c';
+      }
     }
 
-    if (!dA.isPlaying || !dB.isPlaying || !dA.baseBpm || !dB.baseBpm) {
-      ind.style.left = '50%';
-      ind.style.background = '#64748b';
-      status.textContent = 'EN ATTENTE';
-      status.style.color = '#94a3b8';
-      return;
-    }
-
-    let diff = dB.getBeatPhase() - dA.getBeatPhase();
-    if (diff > 0.5) diff -= 1;
-    if (diff < -0.5) diff += 1;
-
-    // Map [-0.5, +0.5] to [10%, 90%]
-    const pct = 50 + diff * 80;
-    ind.style.left = `${pct.toFixed(1)}%`;
-
-    const absDiff = Math.abs(diff);
-    if (absDiff < 0.06) {
-      ind.style.background = '#00e676';
-      status.textContent = 'CALÉ ✓';
-      status.style.color = '#00e676';
-    } else if (absDiff < 0.18) {
-      ind.style.background = '#ffab00';
-      status.textContent = diff > 0 ? 'B AVANCE' : 'B RETARD';
-      status.style.color = '#ffab00';
-    } else {
-      ind.style.background = '#ff3b5c';
-      status.textContent = 'DÉCALÉ';
-      status.style.color = '#ff3b5c';
-    }
+    if (ind._lastLeft !== left) { ind.style.left = left; ind._lastLeft = left; }
+    if (ind._lastBg !== bg) { ind.style.background = bg; ind._lastBg = bg; }
+    this._setText(status, txt);
+    if (status._lastColor !== txtColor) { status.style.color = txtColor; status._lastColor = txtColor; }
   }
 
   _startLoop() {
@@ -2145,24 +2180,29 @@ class MixDeckApp {
       const dtSec = Math.min(0.2, Math.max(0, (nowMs - this._lastFrameMs) / 1000));
       this._lastFrameMs = nowMs;
 
-      // 1. Waveforms & Jog Wheels
-      this.waveforms.draw(this.blindMode);
-      this.jogA.draw(this.blindMode);
-      this.jogB.draw(this.blindMode);
+      // Skip heavy Canvas & DOM repaints when tab is hidden in background (audio stays 100% live!)
+      if (!document.hidden) {
+        this.waveforms.draw(this.blindMode);
+        this.jogA.draw(this.blindMode);
+        this.jogB.draw(this.blindMode);
 
-      // 2. VU Meters
-      this.vuA.update(this.engine.deckA.getMeterLevel());
-      this.vuB.update(this.engine.deckB.getMeterLevel());
-      const mLevels = this.engine.getMasterMeterLevels();
-      this.vuMasterL.update(mLevels.left);
-      this.vuMasterR.update(mLevels.right);
+        this.vuA.update(this.engine.deckA.getMeterLevel());
+        this.vuB.update(this.engine.deckB.getMeterLevel());
+        const mLevels = this.engine.getMasterMeterLevels();
+        this.vuMasterL.update(mLevels.left);
+        this.vuMasterR.update(mLevels.right);
 
-      // 3. Numeric readouts & Phase Assistant
-      this._updateDeckReadouts('A', this.engine.deckA, this.engine.deckB);
-      this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
-      this._updatePhaseMeter();
+        this._updateDeckReadouts('A', this.engine.deckA, this.engine.deckB);
+        this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
+        this._updatePhaseMeter();
 
-      // 4. Harmonic Reference Key (Camelot Wheel live highlighting)
+        if (this.engine.isRecording) {
+          const elapsedSec = (nowMs - this.recStartTime) / 1000;
+          this._setText(this._dom.recLabel, this._formatMinSec(elapsedSec));
+        }
+      }
+
+      // Harmonic Reference Key (Camelot Wheel live highlighting)
       const dA = this.engine.deckA;
       const dB = this.engine.deckB;
       let refKey = null;
@@ -2172,15 +2212,9 @@ class MixDeckApp {
       else refKey = dA.trackMeta?.key || dB.trackMeta?.key;
       this.library.setHarmonicReferenceKey(refKey);
 
-      // 5. Setlist History & Auto-Mix
+      // Setlist History & Auto-Mix
       this._tickSetlist(dtSec);
       this._tickAutoMix();
-
-      // 6. Recording timer
-      if (this.engine.isRecording) {
-        const elapsedSec = (nowMs - this.recStartTime) / 1000;
-        document.getElementById('rec-label').textContent = this._formatMinSec(elapsedSec);
-      }
 
       requestAnimationFrame(tick);
     };

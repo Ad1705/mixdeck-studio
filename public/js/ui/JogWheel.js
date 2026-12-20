@@ -1,8 +1,8 @@
 /**
  * JogWheel — Plateau vinyle / CDJ interactif haute définition (Canvas 2D).
- * - Zone centrale (vinyle) en mode Vinyle : glisser pour scratcher (avant/arrière) ou caler un cue
- * - Couronne extérieure : glisser pour faire du Pitch Bend (accélérer/ralentir temporairement pour caler le tempo)
- * - Affichage LCD central : position de l'aiguille, anneau LED progressif, statut CUE/LOOP
+ * Optimisé :
+ * - Surface statique du plateau (couronne, dégradés, micro-sillons, hub) pré-rendue en cache offscreen
+ * - Skip automatique du redessin quand la platine est en pause et qu'aucun état n'a changé
  */
 
 export class JogWheel {
@@ -14,12 +14,16 @@ export class JogWheel {
     this.deckLabel = options.deckLabel || 'A';
     this.vinylMode = true;
 
-    this.angle = 0; // radians
+    this.angle = 0;
     this._mode = null; // 'scratch' | 'bend' | null
     this._lastPointerAngle = 0;
     this._lastTime = 0;
     this._smoothVel = 0;
     this._bendDecayTimer = null;
+
+    this._baseCache = document.createElement('canvas');
+    this._baseCacheSize = 0;
+    this._lastDrawSig = '';
 
     this._resize();
     this._bindEvents();
@@ -27,6 +31,7 @@ export class JogWheel {
 
   setVinylMode(enabled) {
     this.vinylMode = Boolean(enabled);
+    this._lastDrawSig = '';
   }
 
   _resize() {
@@ -37,6 +42,59 @@ export class JogWheel {
     this.canvas.height = size * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.size = size;
+    this.dpr = dpr;
+    this._rebuildStaticBase();
+    this._lastDrawSig = '';
+  }
+
+  _rebuildStaticBase() {
+    const s = this.size || 210;
+    const dpr = this.dpr || 1;
+    const cx = s / 2;
+    const cy = s / 2;
+    const r = s / 2 - 4;
+
+    this._baseCache.width = s * dpr;
+    this._baseCache.height = s * dpr;
+    this._baseCacheSize = s;
+    const ctx = this._baseCache.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, s, s);
+
+    // 1. Outer recessed shadow
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#090b10';
+    ctx.fill();
+
+    // 2. Outer metallic jog rim
+    const rimGrad = ctx.createRadialGradient(cx, cy, r * 0.78, cx, cy, r);
+    rimGrad.addColorStop(0, '#1c2230');
+    rimGrad.addColorStop(0.5, '#2b3344');
+    rimGrad.addColorStop(1, '#141821');
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+    ctx.fillStyle = rimGrad;
+    ctx.fill();
+
+    // 3. Inner vinyl platter surface + concentric grooves
+    const platterR = r * 0.77;
+    const vinylGrad = ctx.createRadialGradient(cx - platterR * 0.25, cy - platterR * 0.25, 6, cx, cy, platterR);
+    vinylGrad.addColorStop(0, '#222733');
+    vinylGrad.addColorStop(0.5, '#11141c');
+    vinylGrad.addColorStop(1, '#090b10');
+    ctx.beginPath();
+    ctx.arc(cx, cy, platterR, 0, Math.PI * 2);
+    ctx.fillStyle = vinylGrad;
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+    ctx.lineWidth = 1;
+    for (let gr = platterR * 0.44; gr < platterR * 0.94; gr += 5.5) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, gr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   _pointerToAngle(e) {
@@ -45,7 +103,7 @@ export class JogWheel {
     const cy = rect.top + rect.height / 2;
     const dx = e.clientX - cx;
     const dy = e.clientY - cy;
-    const dist = Math.hypot(dx, dy) / (rect.width / 2); // 0..1
+    const dist = Math.hypot(dx, dy) / (rect.width / 2);
     return { angle: Math.atan2(dy, dx), dist };
   }
 
@@ -62,7 +120,6 @@ export class JogWheel {
       this._lastTime = performance.now();
       this._smoothVel = 0;
 
-      // Inner platter (< 0.78 radius) with Vinyl Mode = SCRATCH; outer metallic ring = PITCH BEND
       if (this.vinylMode && dist < 0.78) {
         this._mode = 'scratch';
         this.deck.startScratch();
@@ -70,6 +127,7 @@ export class JogWheel {
         this._mode = 'bend';
       }
 
+      this._lastDrawSig = '';
       this.canvas.classList.add('grabbing');
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
@@ -88,7 +146,6 @@ export class JogWheel {
       this._lastPointerAngle = angle;
       this._lastTime = now;
 
-      // 33.3 RPM = ~3.49 rad/s => normal 1.0x speed
       const normalRadPerSec = (33.333 / 60) * Math.PI * 2;
 
       if (this._mode === 'scratch') {
@@ -96,8 +153,8 @@ export class JogWheel {
         this._smoothVel = this._smoothVel * 0.4 + rate * 0.6;
         this.deck.updateScratch(this._smoothVel);
         this.angle += da;
+        this._lastDrawSig = '';
       } else if (this._mode === 'bend') {
-        // Outer ring pitch bend: push forward (+nudge) or drag back (-nudge)
         const nudge = Math.max(-0.08, Math.min(0.08, da * 0.45));
         this.deck.setNudge(nudge);
         clearTimeout(this._bendDecayTimer);
@@ -114,6 +171,7 @@ export class JogWheel {
         this.deck.setNudge(0);
       }
       this._mode = null;
+      this._lastDrawSig = '';
       this.canvas.classList.remove('grabbing');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -121,120 +179,79 @@ export class JogWheel {
 
     this.canvas.addEventListener('pointerdown', onDown);
 
-    // Resize observer for crisp responsive rendering
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => this._resize()).observe(this.canvas);
     }
   }
 
-  /**
-   * Appelé à 60fps dans la boucle d'animation principale.
-   */
   draw(blindMode = false) {
+    const deck = this.deck;
+    const hasBuf = Boolean(deck.buffer);
+    const curT = hasBuf ? deck.getCurrentTime() : 0;
+
+    if (hasBuf && this._mode !== 'scratch') {
+      this.angle = (curT / 1.8) * Math.PI * 2;
+    }
+
+    const bpmStr = hasBuf ? (blindMode ? '---' : deck.getEffectiveBpm().toFixed(1)) : '';
+    const sig = `${hasBuf}|${Math.round(this.angle * 100)}|${bpmStr}|${deck.isPlaying}|${deck.loopActive}:${deck.loopBeats}|${deck.reverseHold}|${this.vinylMode}|${this._mode}`;
+    if (sig === this._lastDrawSig) return;
+    this._lastDrawSig = sig;
+
     const ctx = this.ctx;
     const s = this.size || 210;
     const cx = s / 2;
     const cy = s / 2;
     const r = s / 2 - 4;
+    const platterR = r * 0.77;
 
     ctx.clearRect(0, 0, s, s);
 
-    // Sync angle to track playback time (33 1/3 RPM = 1.8s per revolution)
-    if (this.deck.buffer && this._mode !== 'scratch') {
-      const t = this.deck.getCurrentTime();
-      this.angle = (t / 1.8) * Math.PI * 2;
-    }
+    // 1. Blit pre-rendered static rim + vinyl grooves (single drawImage!)
+    ctx.drawImage(this._baseCache, 0, 0, s, s);
 
-    // 1. Outer recessed ring shadow
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#090b10';
-    ctx.fill();
-
-    // 2. Outer metallic jog rim (Pitch Bend zone)
-    const rimGrad = ctx.createRadialGradient(cx, cy, r * 0.78, cx, cy, r);
-    rimGrad.addColorStop(0, '#1c2230');
-    rimGrad.addColorStop(0.5, '#2b3344');
-    rimGrad.addColorStop(1, '#141821');
-    ctx.beginPath();
-    ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
-    ctx.fillStyle = rimGrad;
-    ctx.fill();
-
-    // Rim grip dimples rotating slightly with platter
+    // 2. Rotating grip dimples
     const numDimples = 36;
     const dimpleR = r * 0.9;
+    ctx.fillStyle = this._mode === 'bend' ? this.accent : 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
     for (let i = 0; i < numDimples; i++) {
       const a = (i / numDimples) * Math.PI * 2 + this.angle;
       const dx = cx + Math.cos(a) * dimpleR;
       const dy = cy + Math.sin(a) * dimpleR;
-      ctx.beginPath();
+      ctx.moveTo(dx + 1.5, dy);
       ctx.arc(dx, dy, 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = this._mode === 'bend' ? this.accent : 'rgba(255,255,255,0.22)';
-      ctx.fill();
     }
+    ctx.fill();
 
-    // 3. LED Ring around platter (glows when playing / scratching / looping)
+    // 3. LED Ring + track progress arc
     const ledR = r * 0.805;
     ctx.beginPath();
     ctx.arc(cx, cy, ledR, 0, Math.PI * 2);
     ctx.lineWidth = 3.2;
     ctx.strokeStyle = this._mode === 'scratch'
       ? '#ff3b5c'
-      : this.deck.loopActive
+      : deck.loopActive
         ? '#00e676'
-        : this.deck.isPlaying
+        : deck.isPlaying
           ? this.accent
           : 'rgba(255,255,255,0.14)';
     ctx.stroke();
 
-    // Progress arc on LED ring
-    if (this.deck.buffer && this.deck.duration > 0) {
-      const progress = this.deck.getCurrentTime() / this.deck.duration;
+    if (hasBuf && deck.duration > 0) {
+      const progress = curT / deck.duration;
       ctx.beginPath();
       ctx.arc(cx, cy, ledR, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
       ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#ffffff';
-      ctx.globalAlpha = 0.65;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-
-    // 4. Inner Vinyl Platter surface
-    const platterR = r * 0.77;
-    const vinylGrad = ctx.createRadialGradient(cx - platterR * 0.25, cy - platterR * 0.25, 6, cx, cy, platterR);
-    vinylGrad.addColorStop(0, '#222733');
-    vinylGrad.addColorStop(0.5, '#11141c');
-    vinylGrad.addColorStop(1, '#090b10');
-    ctx.beginPath();
-    ctx.arc(cx, cy, platterR, 0, Math.PI * 2);
-    ctx.fillStyle = vinylGrad;
-    ctx.fill();
-
-    // Vinyl concentric micro-grooves
-    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
-    ctx.lineWidth = 1;
-    for (let gr = platterR * 0.44; gr < platterR * 0.94; gr += 5.5) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, gr, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
       ctx.stroke();
     }
 
-    // Rotating vinyl specular sheen
+    // 4. Rotating platter needle marker
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(this.angle);
-    const sheen = ctx.createLinearGradient(-platterR, -platterR, platterR, platterR);
-    sheen.addColorStop(0, 'rgba(255,255,255,0)');
-    sheen.addColorStop(0.45, 'rgba(255,255,255,0.05)');
-    sheen.addColorStop(0.55, 'rgba(255,255,255,0.05)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.beginPath();
-    ctx.arc(0, 0, platterR, 0, Math.PI * 2);
-    ctx.fillStyle = sheen;
-    ctx.fill();
 
-    // Rotating position marker line (like Serato / CDJ platter needle)
     ctx.beginPath();
     ctx.moveTo(0, -platterR * 0.42);
     ctx.lineTo(0, -platterR * 0.94);
@@ -243,7 +260,6 @@ export class JogWheel {
     ctx.strokeStyle = this.accent;
     ctx.stroke();
 
-    // Small white tip on needle
     ctx.beginPath();
     ctx.arc(0, -platterR * 0.88, 2.5, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -257,31 +273,29 @@ export class JogWheel {
     ctx.fillStyle = '#0d111a';
     ctx.fill();
     ctx.lineWidth = 1.8;
-    ctx.strokeStyle = this.deck.isPlaying ? this.accent : 'rgba(255,255,255,0.2)';
+    ctx.strokeStyle = deck.isPlaying ? this.accent : 'rgba(255,255,255,0.2)';
     ctx.stroke();
 
-    // Center LCD text
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    if (!this.deck.buffer) {
+    if (!hasBuf) {
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.font = '700 13px "Inter", system-ui, sans-serif';
       ctx.fillText(`PLATINE ${this.deckLabel}`, cx, cy - 6);
       ctx.font = '500 9px "Inter", system-ui, sans-serif';
       ctx.fillText('CHARGER PISTE', cx, cy + 10);
     } else {
-      const bpmText = blindMode ? '---' : this.deck.getEffectiveBpm().toFixed(1);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '700 14px "JetBrains Mono", monospace';
-      ctx.fillText(bpmText, cx, cy - 8);
+      ctx.fillText(bpmStr, cx, cy - 8);
 
       ctx.fillStyle = this.accent;
       ctx.font = '600 9px "Inter", system-ui, sans-serif';
       const status = this._mode === 'scratch'
         ? 'SCRATCH'
-        : this.deck.loopActive
-          ? `LOOP ${this.deck.loopBeats}B`
-          : this.deck.reverseHold
+        : deck.loopActive
+          ? `LOOP ${deck.loopBeats}B`
+          : deck.reverseHold
             ? 'REVERSE'
             : this.vinylMode
               ? 'VINYL'
