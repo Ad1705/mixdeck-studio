@@ -36,9 +36,39 @@ from soundcloud_client import SoundCloudClient, SoundCloudError
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = BASE_DIR / "public"
 TRACKS_DIR = BASE_DIR / "tracks"
+CUES_DB_PATH = BASE_DIR / ".mixdeck_cues.json"
 SC_CLIENT = SoundCloudClient(BASE_DIR / ".soundcloud_config.json")
 AUDIUS_CLIENT = AudiusClient()
 ACTIVE_PORT = 8080
+
+_CUES_LOCK = threading.Lock()
+
+
+def _read_cues_db() -> Dict[str, dict]:
+    with _CUES_LOCK:
+        if not CUES_DB_PATH.is_file():
+            return {}
+        try:
+            data = json.loads(CUES_DB_PATH.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+
+def _save_cue_entry(track_key: str, entry: dict) -> None:
+    if not track_key:
+        return
+    with _CUES_LOCK:
+        db = {}
+        if CUES_DB_PATH.is_file():
+            try:
+                loaded = json.loads(CUES_DB_PATH.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    db = loaded
+            except Exception:
+                db = {}
+        db[track_key] = entry
+        CUES_DB_PATH.write_text(json.dumps(db, indent=2, ensure_ascii=False), encoding="utf-8")
 
 # Ensure proper MIME types on all platforms
 mimetypes.add_type("application/javascript", ".js")
@@ -133,6 +163,10 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/local-tracks":
             self._handle_local_tracks()
+            return
+
+        if path == "/api/cues":
+            self._send_json({"cues": _read_cues_db()})
             return
 
         if path == "/api/usb-drives":
@@ -287,6 +321,20 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(data)
             except AudiusError as e:
                 self._send_json({"error": str(e)}, status=e.status)
+            return
+
+        if path == "/api/cues/save":
+            try:
+                body = self._read_json_body()
+                tkey = str(body.get("key") or "").strip()
+                entry = body.get("data")
+                if not tkey or not isinstance(entry, dict):
+                    self._send_json({"error": "Clé ou données de repères manquantes."}, status=400)
+                    return
+                _save_cue_entry(tkey, entry)
+                self._send_json({"ok": True})
+            except Exception as e:
+                self._send_json({"error": str(e)}, status=500)
             return
 
         self.send_error(404, "Unknown API endpoint")

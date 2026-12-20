@@ -52,6 +52,13 @@ export class DeckAudio {
     this.loopEnd = 0;
     this.loopBeats = 4;
 
+    // Pro DJ Performance Modes: Quantize & Slip Mode
+    this.quantize = true;
+    this.slipMode = false;
+    this.slipActive = false;
+    this.slipAnchorCtxTime = 0;
+    this.slipAnchorTrackTime = 0;
+
     // Tap tempo history
     this._tapTimes = [];
 
@@ -160,6 +167,7 @@ export class DeckAudio {
     this.loopEnd = 0;
     this.reverseHold = false;
     this.direction = 1;
+    this.slipActive = false;
 
     this.buffer = audioBuffer;
     this.reversedBuffer = this._createReversedBuffer(audioBuffer);
@@ -194,7 +202,9 @@ export class DeckAudio {
 
     // Set initial Cue Point to first Rekordbox Memory Cue if available, else firstBeat
     let initialCue = analysis.firstBeat || 0;
-    if (presetCues && Array.isArray(presetCues.memoryCues) && presetCues.memoryCues.length > 0) {
+    if (presetCues && typeof presetCues.cuePoint === 'number' && presetCues.cuePoint >= 0 && presetCues.cuePoint < audioBuffer.duration) {
+      initialCue = presetCues.cuePoint;
+    } else if (presetCues && Array.isArray(presetCues.memoryCues) && presetCues.memoryCues.length > 0) {
       const mc = presetCues.memoryCues[0];
       if (typeof mc.time === 'number' && mc.time >= 0 && mc.time < audioBuffer.duration) {
         initialCue = mc.time;
@@ -468,6 +478,109 @@ export class DeckAudio {
     }
   }
 
+  // ==================== QUANTIZE, SLIP MODE, BEAT JUMP & BEATGRID ====================
+
+  _quantizeTime(timeSec, beatFraction = 1) {
+    if (!this.quantize || !this.baseBpm || this.baseBpm <= 0) return timeSec;
+    const step = (60 / this.baseBpm) * beatFraction;
+    const rel = timeSec - this.firstBeat;
+    const snapped = this.firstBeat + Math.round(rel / step) * step;
+    return Math.max(0, Math.min(this.duration - 0.01, snapped));
+  }
+
+  _beginSlipIfEnabled() {
+    if (!this.slipMode || !this.isPlaying || this.slipActive) return;
+    this.slipAnchorTrackTime = this.getCurrentTime();
+    this.slipAnchorCtxTime = this.ctx.currentTime;
+    this.slipActive = true;
+  }
+
+  getSlipTime() {
+    if (!this.slipActive || !this.buffer) return this.getCurrentTime();
+    const elapsed = Math.max(0, this.ctx.currentTime - this.slipAnchorCtxTime);
+    return Math.max(0, Math.min(this.duration - 0.01, this.slipAnchorTrackTime + elapsed * this.pitchRatio));
+  }
+
+  isSlipRunning() {
+    return this.slipActive && this.slipMode && this.isPlaying;
+  }
+
+  _commitSlipAnchor() {
+    if (!this.slipActive) return;
+    this.slipAnchorTrackTime = this.getSlipTime();
+    this.slipAnchorCtxTime = this.ctx.currentTime;
+  }
+
+  _endSlipIfActive() {
+    if (!this.slipActive) return false;
+    // Stay in slip if another slip trigger (reverse/scratch/loop) is still active
+    if (this.scratching || this.reverseHold || this.loopActive) return false;
+    const target = this.getSlipTime();
+    this.slipActive = false;
+    if (this.isPlaying) {
+      this._startSourceAt(target, this._activeSignedRate());
+    } else {
+      this.pausedTime = target;
+      this.anchorTrackTime = target;
+    }
+    return true;
+  }
+
+  setSlipMode(enabled) {
+    this.slipMode = Boolean(enabled);
+    if (!this.slipMode) {
+      this.slipActive = false;
+    }
+  }
+
+  setQuantize(enabled) {
+    this.quantize = Boolean(enabled);
+  }
+
+  /**
+   * Beat Jump : saute instantanément de N temps (positif ou négatif) sans casser le tempo.
+   * Si une boucle est active, déplace la fenêtre de boucle de N temps (Loop Move).
+   */
+  beatJump(beats) {
+    if (!this.buffer) return;
+    const bpm = this.baseBpm || 120;
+    const deltaSec = beats * (60 / bpm);
+    const cur = this.getCurrentTime();
+
+    if (this.loopActive && this.loopEnd > this.loopStart) {
+      const len = this.loopEnd - this.loopStart;
+      const newStart = Math.max(0, Math.min(this.duration - len - 0.02, this.loopStart + deltaSec));
+      const newEnd = newStart + len;
+      const offsetInLoop = Math.max(0, Math.min(len - 0.01, cur - this.loopStart));
+      this.loopStart = newStart;
+      this.loopEnd = newEnd;
+      this.seek(newStart + offsetInLoop);
+      return;
+    }
+
+    const next = Math.max(0, Math.min(this.duration - 0.02, cur + deltaSec));
+    this.seek(next);
+  }
+
+  /**
+   * Décalage fin de la Beatgrid (±10ms) ou calage du 1er temps sur la tête de lecture.
+   */
+  shiftBeatgrid(deltaSec) {
+    if (!this.analysis) return;
+    const beatSec = 60 / (this.baseBpm || 120);
+    let next = (this.analysis.firstBeat || 0) + deltaSec;
+    while (next < 0) next += beatSec;
+    while (next >= beatSec) next -= beatSec;
+    this.analysis.firstBeat = Math.round(next * 10000) / 10000;
+  }
+
+  setBeatgridHere() {
+    if (!this.analysis) return;
+    const beatSec = 60 / (this.baseBpm || 120);
+    const cur = this.getCurrentTime();
+    this.analysis.firstBeat = Math.round((cur % beatSec) * 10000) / 10000;
+  }
+
   // ==================== HOT CUES ====================
 
   triggerHotCue(index) {
@@ -476,9 +589,10 @@ export class DeckAudio {
 
     const hc = this.hotCues[index];
     if (!hc) {
-      // Set new Hot Cue at current position
+      // Set new Hot Cue at current position (quantized to nearest 1/4 beat when Quantize is ON)
+      const pos = this._quantizeTime(this.getCurrentTime(), 0.25);
       this.hotCues[index] = {
-        time: this.getCurrentTime(),
+        time: pos,
         color: HOT_CUE_COLORS[index],
       };
     } else {
@@ -512,6 +626,7 @@ export class DeckAudio {
   setPitchPercent(percent) {
     const clamped = Math.max(-this.pitchRange, Math.min(this.pitchRange, percent));
     this._commitAnchor();
+    this._commitSlipAnchor();
     this.pitchPercent = clamped;
     this._applyLiveRate();
   }
@@ -634,8 +749,14 @@ export class DeckAudio {
 
   setReverseHold(active) {
     if (!this.buffer || this.reverseHold === active) return;
+    if (active) {
+      this._beginSlipIfEnabled();
+    }
     const cur = this.getCurrentTime();
     this.reverseHold = active;
+    if (!active && this._endSlipIfActive()) {
+      return;
+    }
     if (this.isPlaying) {
       this._startSourceAt(cur, this._activeSignedRate());
     }
@@ -645,6 +766,7 @@ export class DeckAudio {
     if (!this.buffer) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this.wasPlayingBeforeScratch = this.isPlaying;
+    this._beginSlipIfEnabled();
     const cur = this.getCurrentTime();
     this.scratching = true;
     this.scratchVelocity = 0;
@@ -685,8 +807,10 @@ export class DeckAudio {
     this.scratchVelocity = 0;
 
     if (this.wasPlayingBeforeScratch) {
+      if (this._endSlipIfActive()) return;
       this._startSourceAt(cur, this._activeSignedRate());
     } else {
+      this.slipActive = false;
       this.stopSource();
       this.isPlaying = false;
       this.pausedTime = cur;
@@ -705,13 +829,11 @@ export class DeckAudio {
       return;
     }
 
+    this._beginSlipIfEnabled();
+
     const cur = this.getCurrentTime();
     const beatSec = 60 / this.baseBpm;
-    // Quantize start slightly to nearest 1/4 beat for tight loops
-    const rel = cur - this.firstBeat;
-    const qStep = beatSec * 0.25;
-    const quantizedStart = Math.max(0, this.firstBeat + Math.round(rel / qStep) * qStep);
-    const start = Math.abs(quantizedStart - cur) < 0.08 ? quantizedStart : cur;
+    const start = this.quantize ? this._quantizeTime(cur, 1) : cur;
     const end = Math.min(this.duration - 0.02, start + beats * beatSec);
 
     if (end - start < 0.04) return;
@@ -728,7 +850,7 @@ export class DeckAudio {
 
   setLoopIn() {
     if (!this.buffer) return;
-    this.loopStart = this.getCurrentTime();
+    this.loopStart = this._quantizeTime(this.getCurrentTime(), 0.5);
     if (this.loopEnd <= this.loopStart) {
       this.loopEnd = Math.min(this.duration, this.loopStart + (60 / (this.baseBpm || 120)) * 4);
     }
@@ -736,8 +858,9 @@ export class DeckAudio {
 
   setLoopOut() {
     if (!this.buffer) return;
-    const cur = this.getCurrentTime();
+    const cur = this._quantizeTime(this.getCurrentTime(), 0.5);
     if (cur <= this.loopStart + 0.05) return;
+    this._beginSlipIfEnabled();
     this.loopEnd = cur;
     this.loopActive = true;
     if (this.baseBpm) {
@@ -753,6 +876,7 @@ export class DeckAudio {
     if (this.loopActive) {
       this.exitLoop();
     } else if (this.loopEnd > this.loopStart + 0.05) {
+      this._beginSlipIfEnabled();
       this.loopActive = true;
       if (this.isPlaying) {
         const cur = this.getCurrentTime();
@@ -766,6 +890,7 @@ export class DeckAudio {
     if (!this.loopActive) return;
     const cur = this.getCurrentTime();
     this.loopActive = false;
+    if (this._endSlipIfActive()) return;
     if (this.isPlaying && this.source) {
       this.anchorTrackTime = cur;
       this.anchorCtxTime = this.ctx.currentTime;

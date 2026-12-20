@@ -41,8 +41,11 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
   - **Formes d'onde parallèles 3 bandes (RGB)** synchronisées en temps réel avec grille rythmique (*Beatgrid*), zoom, et vue d'ensemble cliquable (*Needle Drop*).
   - **Détection automatique du BPM**, ajustement `÷2 / ×2`, `TAP BPM`, fader de **Pitch** (`±8%`, `±16%`, `±50%`), boutons `±BEND` et **SYNC** (tempo + phase).
   - **Transport CDJ authentique** : `PLAY/PAUSE`, `CUE` (pose de repère + maintien pour pré-écoute temporaire).
-  - **8 Hot Cues** colorés par platine (clic gauche = poser/sauter, clic droit ou `Shift`+clic = effacer).
+  - **8 Hot Cues** colorés par platine (clic gauche = poser/sauter, clic droit ou `Shift`+clic = effacer) avec **sauvegarde automatique persistante** (Hot Cues, Boucles, BPM & Beatgrid conservés entre vos sessions).
   - **Boucles (Loops)** automatiques synchronisées au BPM (`¼`, `½`, `1`, `2`, `4`, `8` temps) + boucles manuelles `IN / OUT / EXIT / ÷2 / ×2`.
+  - **Beat Jump (`−16`, `−4`, `−1`, `+1`, `+4`, `+16` temps)**, **Beatgrid Shift (`◄` `1` `►`)**, **Quantize (`Q`)** et **Slip Mode (`SLIP`)** avec tête de lecture fantôme sur la waveform.
+  - **Mixage harmonique (Roue de Camelot)** : affichage Camelot (`Am · 8A`), surlignage automatique en vert des morceaux compatibles dans le Bac à Disques et filtre **🎯 Harmoniques**.
+  - **Auto-Mix (`AUTO`)** (enchaînement automatique avec synchro BPM & fondu) et **Historique de session (`📜 Setlist`)** exportable en `.txt`.
 - **Table de mixage 2 voies (style DJM)** :
   - **TRIM (Gain)**, **EQ 3 bandes** (`HIGH`, `MID`, `LOW`) avec boutons **KILL (`K`)** pour des échanges de basses nets.
   - **Filtre Color FX** bipolaire par voie (Passe-Bas à gauche, Passe-Haut à droite).

@@ -36,6 +36,9 @@
         <button id="btn-record" class="top-btn rec-btn" title="Enregistrer votre mix Master en audio">
           <span class="rec-dot"></span> <span id="rec-label">REC</span>
         </button>
+        <button id="btn-setlist" class="top-btn" title="Historique des morceaux joués pendant votre session (exportable en .txt)">
+          <span>📜</span> Setlist <span id="setlist-count" class="setlist-count">0</span>
+        </button>
         <button id="btn-keybindings" class="top-btn" title="Configurer les raccourcis clavier de chaque bouton (AZERTY par défaut)">
           <span>⌨️</span> Raccourcis
         </button>
@@ -117,6 +120,8 @@
               <button class="mode-pill active" id="a-vinyl-btn" title="Mode Vinyle : toucher le plateau pour scratcher">VINYL</button>
               <button class="mode-pill" id="a-brake-btn" title="Effet frein vinyle à la pause">BRAKE</button>
               <button class="mode-pill" id="a-rev-btn" title="Maintenir pour lire à l'envers (Censor)">REV</button>
+              <button class="mode-pill active" id="a-quant-btn" title="Quantize : cale automatiquement les Hot Cues et boucles sur la grille rythmique">Q</button>
+              <button class="mode-pill slip-pill" id="a-slip-btn" title="Slip Mode : la piste continue en arrière-plan pendant un scratch, un Reverse ou une boucle">SLIP</button>
               <div class="bpm-tools">
                 <button class="micro-btn" id="a-bpm-half" title="Diviser le BPM par 2">÷2</button>
                 <button class="micro-btn" id="a-bpm-double" title="Multiplier le BPM par 2">×2</button>
@@ -156,6 +161,25 @@
             <button class="loop-btn" id="a-loop-reloop" title="Activer / Quitter la boucle">EXIT</button>
             <button class="loop-btn" id="a-loop-half" title="Diviser la boucle par 2">÷2</button>
             <button class="loop-btn" id="a-loop-double" title="Doubler la boucle">×2</button>
+          </div>
+        </div>
+
+        <!-- Beat Jump & Beatgrid Shift A -->
+        <div class="jump-section">
+          <span class="section-tag">JUMP</span>
+          <div class="jump-group" data-deck="A">
+            <button class="loop-btn jump-btn" data-jump="-16" title="Reculer de 16 temps (4 mesures)">−16</button>
+            <button class="loop-btn jump-btn" data-jump="-4" title="Reculer de 4 temps (1 mesure)">−4</button>
+            <button class="loop-btn jump-btn" data-jump="-1" title="Reculer de 1 temps">−1</button>
+            <button class="loop-btn jump-btn" data-jump="1" title="Avancer de 1 temps">+1</button>
+            <button class="loop-btn jump-btn" data-jump="4" title="Avancer de 4 temps (1 mesure)">+4</button>
+            <button class="loop-btn jump-btn" data-jump="16" title="Avancer de 16 temps (4 mesures)">+16</button>
+          </div>
+          <div class="grid-shift-group">
+            <span class="section-tag">GRID</span>
+            <button class="loop-btn" id="a-grid-left" title="Décaler la grille rythmique de −10 ms">◄</button>
+            <button class="loop-btn" id="a-grid-set" title="Définir le temps 1 de la Beatgrid ici">1</button>
+            <button class="loop-btn" id="a-grid-right" title="Décaler la grille rythmique de +10 ms">►</button>
           </div>
         </div>
 
@@ -313,6 +337,7 @@
               <button class="micro-btn" data-curve="linear" title="Courbe linéaire">LIN</button>
               <button class="micro-btn" data-curve="scratch" title="Coupure franche pour le scratch">CUT</button>
               <button class="micro-btn" id="xf-reverse" title="Inverser le sens du crossfader (Hamster)">REV</button>
+              <button class="micro-btn automix-btn" id="btn-automix" title="Auto-Mix : enchaîne automatiquement les pistes suivantes avec synchro BPM et fondu">AUTO</button>
             </div>
             <span class="xf-side accent-b">B</span>
           </div>
@@ -366,6 +391,8 @@
               <button class="mode-pill active" id="b-vinyl-btn" title="Mode Vinyle : toucher le plateau pour scratcher">VINYL</button>
               <button class="mode-pill" id="b-brake-btn" title="Effet frein vinyle à la pause">BRAKE</button>
               <button class="mode-pill" id="b-rev-btn" title="Maintenir pour lire à l'envers (Censor)">REV</button>
+              <button class="mode-pill active" id="b-quant-btn" title="Quantize : cale automatiquement les Hot Cues et boucles sur la grille rythmique">Q</button>
+              <button class="mode-pill slip-pill" id="b-slip-btn" title="Slip Mode : la piste continue en arrière-plan pendant un scratch, un Reverse ou une boucle">SLIP</button>
               <div class="bpm-tools">
                 <button class="micro-btn" id="b-bpm-half" title="Diviser le BPM par 2">÷2</button>
                 <button class="micro-btn" id="b-bpm-double" title="Multiplier le BPM par 2">×2</button>
@@ -425,6 +452,25 @@
           </div>
         </div>
 
+        <!-- Beat Jump & Beatgrid Shift B -->
+        <div class="jump-section">
+          <span class="section-tag">JUMP</span>
+          <div class="jump-group" data-deck="B">
+            <button class="loop-btn jump-btn" data-jump="-16" title="Reculer de 16 temps (4 mesures)">−16</button>
+            <button class="loop-btn jump-btn" data-jump="-4" title="Reculer de 4 temps (1 mesure)">−4</button>
+            <button class="loop-btn jump-btn" data-jump="-1" title="Reculer de 1 temps">−1</button>
+            <button class="loop-btn jump-btn" data-jump="1" title="Avancer de 1 temps">+1</button>
+            <button class="loop-btn jump-btn" data-jump="4" title="Avancer de 4 temps (1 mesure)">+4</button>
+            <button class="loop-btn jump-btn" data-jump="16" title="Avancer de 16 temps (4 mesures)">+16</button>
+          </div>
+          <div class="grid-shift-group">
+            <span class="section-tag">GRID</span>
+            <button class="loop-btn" id="b-grid-left" title="Décaler la grille rythmique de −10 ms">◄</button>
+            <button class="loop-btn" id="b-grid-set" title="Définir le temps 1 de la Beatgrid ici">1</button>
+            <button class="loop-btn" id="b-grid-right" title="Décaler la grille rythmique de +10 ms">►</button>
+          </div>
+        </div>
+
         <!-- 8 Hot Cue Pads -->
         <div class="hotcues-section">
           <div class="hotcues-header">
@@ -458,6 +504,7 @@
             <button class="lib-filter-btn" data-filter="soundcloud">SoundCloud</button>
             <button class="lib-filter-btn" data-filter="local">Locaux</button>
           </div>
+          <button id="btn-filter-harmonic" class="harmonic-filter-btn" title="Afficher uniquement les pistes harmoniquement compatibles (Roue Camelot) avec la platine active">🎯 Harmoniques</button>
           <select id="library-playlist-select" class="playlist-select hidden" title="Filtrer par playlist Rekordbox, Audius, SoundCloud ou dossier USB">
             <option value="all">Toutes les playlists</option>
           </select>
@@ -493,6 +540,27 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- ==================== SETLIST / SESSION HISTORY MODAL ==================== -->
+    <div id="setlist-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <h2>📜 Historique du Set (Setlist de session)</h2>
+          <button id="btn-close-setlist" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <div class="usb-panel-head">
+            <span class="usb-desc">Enregistre automatiquement chaque piste jouée plus de 5 secondes (heure, platine, BPM, Camelot).</span>
+            <div class="usb-xml-actions">
+              <button id="btn-copy-setlist" class="micro-btn">📋 Copier</button>
+              <button id="btn-export-setlist" class="import-btn">⬇ Exporter .txt</button>
+              <button id="btn-clear-setlist" class="micro-btn">Effacer</button>
+            </div>
+          </div>
+          <div id="setlist-list" class="sc-results-list audius-results-list"></div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== AUDIUS FREE STREAMING MODAL ==================== -->
     <div id="audius-modal" class="modal-backdrop hidden">

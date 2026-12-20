@@ -19,5 +19,6 @@ MixDeck-Session-*.webm
 MixDeck-Session-*.wav
 mixdeck-rekordbox.xml
 
-# Local SoundCloud API credentials (never commit!)
+# Local SoundCloud API credentials & persistent user cue database (never commit!)
 .soundcloud_config.json
+.mixdeck_cues.json

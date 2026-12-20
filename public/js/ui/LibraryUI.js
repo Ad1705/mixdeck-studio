@@ -8,6 +8,7 @@
  */
 
 import { DEMO_TRACKS } from '../audio/DemoSynthesizer.js';
+import { CamelotHelper } from '../audio/CamelotHelper.js';
 
 const AUDIO_FILE_RE = /\.(mp3|wav|ogg|flac|m4a|aac|webm|aiff|aif|aifc)$/i;
 
@@ -20,7 +21,9 @@ export class LibraryUI {
     this.tracks = [];
     this.playlists = []; // { id, name, track_ids: [] }
     this.filterText = '';
-    this.filterSource = 'all'; // all | demo | usb_rb | local
+    this.filterSource = 'all'; // all | demo | audius | usb_rb | soundcloud | local
+    this.harmonicOnly = false;
+    this.referenceKey = null; // Camelot key of currently active playing deck
     this.selectedPlaylistId = 'all';
     this.loadedOnDeck = { A: null, B: null };
 
@@ -371,6 +374,38 @@ export class LibraryUI {
     this.renderList();
   }
 
+  /**
+   * Met à jour la tonalité de référence (platine active) pour le surlignage harmonique Camelot.
+   */
+  setHarmonicReferenceKey(rawKey) {
+    const cam = CamelotHelper.toCamelot(rawKey);
+    if (cam === this.referenceKey) return;
+    this.referenceKey = cam;
+    this.renderList();
+  }
+
+  /**
+   * Sélectionne automatiquement la piste suivante pour l'Auto-Mix
+   * (privilégie une piste compatible harmoniquement non jouée récemment).
+   */
+  pickNextAutoMixTrack(excludeIds = new Set(), refKey = null) {
+    const visible = this._getFilteredTracks(false).filter((t) => {
+      if (excludeIds.has(t.id)) return false;
+      if (t.source === 'rekordbox_xml' && !t.url && !t.file) return false;
+      return true;
+    });
+    if (visible.length === 0) {
+      // Fallback to any track not currently loaded on the playing deck
+      const any = this.tracks.filter((t) => !excludeIds.has(t.id) && (t.source === 'demo' || t.url || t.file));
+      return any[0] || null;
+    }
+    if (refKey) {
+      const harmonic = visible.find((t) => CamelotHelper.isCompatible(refKey, t.key));
+      if (harmonic) return harmonic;
+    }
+    return visible[0];
+  }
+
   _syncFilterButtons() {
     this.container.querySelectorAll('.lib-filter-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.filter === this.filterSource);
@@ -419,6 +454,15 @@ export class LibraryUI {
       });
     });
 
+    const harmonicBtn = this.container.querySelector('#btn-filter-harmonic');
+    if (harmonicBtn) {
+      harmonicBtn.addEventListener('click', () => {
+        this.harmonicOnly = !this.harmonicOnly;
+        harmonicBtn.classList.toggle('active', this.harmonicOnly);
+        this.renderList();
+      });
+    }
+
     if (plSelect) {
       plSelect.addEventListener('change', () => {
         this.selectedPlaylistId = plSelect.value;
@@ -461,28 +505,36 @@ export class LibraryUI {
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
-  renderList() {
-    if (!this.tbody) return;
-
+  _getFilteredTracks(applyHarmonic = true) {
     let allowedIds = null;
     if (this.selectedPlaylistId !== 'all') {
       const pl = this.playlists.find((p) => p.id === this.selectedPlaylistId);
       if (pl) allowedIds = new Set(pl.track_ids);
     }
 
-    const filtered = this.tracks.filter((t) => {
+    return this.tracks.filter((t) => {
       if (allowedIds && !allowedIds.has(t.id)) return false;
       if (this.filterSource === 'demo' && t.source !== 'demo') return false;
       if (this.filterSource === 'audius' && t.source !== 'audius') return false;
       if (this.filterSource === 'usb_rb' && !['usb', 'rekordbox', 'rekordbox_xml'].includes(t.source)) return false;
       if (this.filterSource === 'soundcloud' && t.source !== 'soundcloud') return false;
       if (this.filterSource === 'local' && !['server', 'upload'].includes(t.source)) return false;
+      if (applyHarmonic && this.harmonicOnly && this.referenceKey) {
+        if (!CamelotHelper.isCompatible(this.referenceKey, t.key)) return false;
+      }
       if (this.filterText) {
-        const hay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''}`.toLowerCase();
+        const cam = CamelotHelper.toCamelot(t.key) || '';
+        const hay = `${t.title} ${t.artist} ${t.genre} ${t.bpm || ''} ${t.key || ''} ${cam}`.toLowerCase();
         if (!hay.includes(this.filterText)) return false;
       }
       return true;
     });
+  }
+
+  renderList() {
+    if (!this.tbody) return;
+
+    const filtered = this._getFilteredTracks(true);
 
     if (filtered.length === 0) {
       this.tbody.innerHTML = `
@@ -523,6 +575,18 @@ export class LibraryUI {
 
       const unplayable = track.source === 'rekordbox_xml' && !track.url && !track.file;
 
+      // Camelot wheel key pill + harmonic compatibility highlight
+      const cam = CamelotHelper.toCamelot(track.key);
+      const camColor = CamelotHelper.getColor(track.key);
+      const compat = this.referenceKey ? CamelotHelper.getCompatibility(this.referenceKey, track.key) : null;
+      if (compat === 'exact' || compat === 'adjacent') {
+        tr.classList.add('harmonic-match-row');
+      }
+      const keyCellHtml = cam
+        ? `<span class="camelot-pill" style="border-color:${camColor};color:${camColor}" title="Tonalité ${this._escape(track.key)} (Camelot ${cam})">${cam}</span>`
+          + (compat === 'exact' || compat === 'adjacent' ? `<span class="harmonic-ok" title="Mix harmonique compatible avec ${this.referenceKey}">✓</span>` : '')
+        : this._escape(track.key || '—');
+
       tr.innerHTML = `
         <td class="col-title">
           ${badge}${aiffTag}${previewTag}
@@ -532,7 +596,7 @@ export class LibraryUI {
         </td>
         <td class="col-genre">${this._escape(track.genre || '—')}</td>
         <td class="col-bpm mono">${track.bpm ? Number(track.bpm).toFixed(1) : 'Auto'}</td>
-        <td class="col-key mono">${this._escape(track.key || '—')}</td>
+        <td class="col-key mono">${keyCellHtml}</td>
         <td class="col-dur mono">${this._formatTime(track.duration)}</td>
         <td class="col-actions">
           ${unplayable

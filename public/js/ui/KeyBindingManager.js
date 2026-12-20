@@ -65,7 +65,14 @@ export const KEY_ACTIONS = [
   { id: 'deckA.rev', group: 'A', cat: 'Modes Plateau', label: 'Reverse / Censor A (maintenir)', defaultCode: 'KeyV', hold: true, selector: '#a-rev-btn' },
   { id: 'deckA.vinyl', group: 'A', cat: 'Modes Plateau', label: 'Mode Vinyle ON/OFF A', defaultCode: null, selector: '#a-vinyl-btn' },
   { id: 'deckA.brake', group: 'A', cat: 'Modes Plateau', label: 'Frein Vinyle (Brake) A', defaultCode: null, selector: '#a-brake-btn' },
+  { id: 'deckA.quantize', group: 'A', cat: 'Modes Plateau', label: 'Quantize (Q) ON/OFF A', defaultCode: null, selector: '#a-quant-btn' },
+  { id: 'deckA.slip', group: 'A', cat: 'Modes Plateau', label: 'Slip Mode ON/OFF A', defaultCode: null, selector: '#a-slip-btn' },
   { id: 'deckA.tap', group: 'A', cat: 'Tempo & Pitch', label: 'TAP BPM A', defaultCode: null, selector: '#a-bpm-tap' },
+
+  { id: 'deckA.jump.-4', group: 'A', cat: 'Beat Jump', label: 'Beat Jump −4 temps A', defaultCode: null, selector: '.jump-group[data-deck="A"] .jump-btn[data-jump="-4"]' },
+  { id: 'deckA.jump.-1', group: 'A', cat: 'Beat Jump', label: 'Beat Jump −1 temps A', defaultCode: null, selector: '.jump-group[data-deck="A"] .jump-btn[data-jump="-1"]' },
+  { id: 'deckA.jump.+1', group: 'A', cat: 'Beat Jump', label: 'Beat Jump +1 temps A', defaultCode: null, selector: '.jump-group[data-deck="A"] .jump-btn[data-jump="1"]' },
+  { id: 'deckA.jump.+4', group: 'A', cat: 'Beat Jump', label: 'Beat Jump +4 temps A', defaultCode: null, selector: '.jump-group[data-deck="A"] .jump-btn[data-jump="4"]' },
 
   { id: 'deckA.loop.4', group: 'A', cat: 'Boucles', label: 'Auto-Loop 4 temps A', defaultCode: 'KeyQ', selector: '.loop-beats-group[data-deck="A"] .loop-btn[data-beats="4"]' },
   { id: 'deckA.loop.in', group: 'A', cat: 'Boucles', label: 'Loop IN A', defaultCode: 'KeyW', selector: '#a-loop-in' },
@@ -106,7 +113,14 @@ export const KEY_ACTIONS = [
   { id: 'deckB.rev', group: 'B', cat: 'Modes Plateau', label: 'Reverse / Censor B (maintenir)', defaultCode: 'Comma', hold: true, selector: '#b-rev-btn' },
   { id: 'deckB.vinyl', group: 'B', cat: 'Modes Plateau', label: 'Mode Vinyle ON/OFF B', defaultCode: null, selector: '#b-vinyl-btn' },
   { id: 'deckB.brake', group: 'B', cat: 'Modes Plateau', label: 'Frein Vinyle (Brake) B', defaultCode: null, selector: '#b-brake-btn' },
+  { id: 'deckB.quantize', group: 'B', cat: 'Modes Plateau', label: 'Quantize (Q) ON/OFF B', defaultCode: null, selector: '#b-quant-btn' },
+  { id: 'deckB.slip', group: 'B', cat: 'Modes Plateau', label: 'Slip Mode ON/OFF B', defaultCode: null, selector: '#b-slip-btn' },
   { id: 'deckB.tap', group: 'B', cat: 'Tempo & Pitch', label: 'TAP BPM B', defaultCode: null, selector: '#b-bpm-tap' },
+
+  { id: 'deckB.jump.-4', group: 'B', cat: 'Beat Jump', label: 'Beat Jump −4 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="-4"]' },
+  { id: 'deckB.jump.-1', group: 'B', cat: 'Beat Jump', label: 'Beat Jump −1 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="-1"]' },
+  { id: 'deckB.jump.+1', group: 'B', cat: 'Beat Jump', label: 'Beat Jump +1 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="1"]' },
+  { id: 'deckB.jump.+4', group: 'B', cat: 'Beat Jump', label: 'Beat Jump +4 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="4"]' },
 
   { id: 'deckB.loop.4', group: 'B', cat: 'Boucles', label: 'Auto-Loop 4 temps B', defaultCode: 'KeyY', selector: '.loop-beats-group[data-deck="B"] .loop-btn[data-beats="4"]' },
   { id: 'deckB.loop.in', group: 'B', cat: 'Boucles', label: 'Loop IN B', defaultCode: 'KeyU', selector: '#b-loop-in' },
@@ -139,6 +153,7 @@ export const KEY_ACTIONS = [
   { id: 'mixer.xf.right', group: 'MIXER', cat: 'Crossfader', label: 'Crossfader vers B', defaultCode: 'ArrowRight', repeat: true },
   { id: 'mixer.xf.center', group: 'MIXER', cat: 'Crossfader', label: 'Centrer le Crossfader', defaultCode: 'ArrowUp' },
   { id: 'mixer.fx.toggle', group: 'MIXER', cat: 'Beat FX', label: 'Beat FX ON / OFF', defaultCode: 'Space', selector: '#btn-fx-on' },
+  { id: 'mixer.automix', group: 'MIXER', cat: 'Automations', label: 'Auto-Mix ON / OFF', defaultCode: null, selector: '#btn-automix' },
   { id: 'mixer.blind', group: 'MIXER', cat: 'Entraînement', label: 'Mode Aveugle ON / OFF', defaultCode: null, selector: '#btn-blind-mode' },
 
   { id: 'sampler.0', group: 'MIXER', cat: 'Sampler FX Pads', label: 'Sampler 1 (HORN)', defaultCode: 'Digit5', selector: '.sample-pad[data-sample="airhorn"]' },

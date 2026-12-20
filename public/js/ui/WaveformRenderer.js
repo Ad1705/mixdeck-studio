@@ -301,6 +301,23 @@ export class WaveformRenderer {
       ctx.font = '800 9px "JetBrains Mono", monospace';
       ctx.fillText(String(i + 1), Math.round(hx) + 3, yTop + laneH - 4);
     }
+
+    // 6. Slip Mode Ghost Playhead (shows background timeline position!)
+    if (deck.isSlipRunning && deck.isSlipRunning()) {
+      const slipT = deck.getSlipTime();
+      if (slipT >= startTime && slipT <= endTime) {
+        const sx = Math.round(centerX + (slipT - curTime) / trackSecPerPx);
+        ctx.save();
+        ctx.strokeStyle = '#ffeb3b';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, yTop);
+        ctx.lineTo(sx, yTop + laneH);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
 
   _drawOverview(ctx, size, deck, accent) {
@@ -361,6 +378,13 @@ export class WaveformRenderer {
     // Playhead cursor
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(Math.round(playX) - 1, 0, 2, h);
+
+    // Slip Mode ghost cursor on overview
+    if (deck.isSlipRunning && deck.isSlipRunning()) {
+      const slipX = (deck.getSlipTime() / Math.max(0.01, deck.duration)) * w;
+      ctx.fillStyle = '#ffeb3b';
+      ctx.fillRect(Math.round(slipX) - 1, 0, 2, h);
+    }
 
     // Top accent border glow on played section
     ctx.fillStyle = accent;

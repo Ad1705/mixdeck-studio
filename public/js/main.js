@@ -8,6 +8,7 @@ import { AudioEngine } from './audio/AudioEngine.js';
 import { TrackAnalyzer } from './audio/TrackAnalyzer.js';
 import { DemoSynthesizer, DEMO_TRACKS } from './audio/DemoSynthesizer.js';
 import { AiffDecoder } from './audio/AiffDecoder.js';
+import { CamelotHelper } from './audio/CamelotHelper.js';
 import { KnobControl } from './ui/KnobControl.js';
 import { JogWheel } from './ui/JogWheel.js';
 import { WaveformRenderer } from './ui/WaveformRenderer.js';
@@ -20,6 +21,20 @@ class MixDeckApp {
     this.engine = new AudioEngine();
     this.blindMode = false;
     this.recStartTime = 0;
+
+    // Persistent Cue DB (local server JSON + localStorage mirror)
+    this.cueStore = {};
+
+    // Session Setlist History
+    this.setlist = [];
+    this._playAccum = { A: { trackId: null, sec: 0, logged: false }, B: { trackId: null, sec: 0, logged: false } };
+    this._lastFrameMs = performance.now();
+
+    // Auto-Mix state
+    this.autoMixEnabled = false;
+    this.autoMixTransition = null; // { fromDeck, toDeck, startMs, durationMs, fromXf, toXf }
+    this.autoMixBusy = false;
+    this._recentAutoMixIds = [];
 
     // UI references
     this.toastEl = document.getElementById('toast');
@@ -70,6 +85,8 @@ class MixDeckApp {
     this._bindUsbRekordboxModal();
     this._bindSoundCloudModal();
     this._bindAudiusModal();
+    this._bindSetlistModal();
+    this._bindAutoMix();
 
     // Unlock Web Audio on first user gesture
     const unlock = () => {
@@ -80,11 +97,72 @@ class MixDeckApp {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
 
-    // Auto-load 2 complementary starter tracks (Deep House 124 BPM & Tech House 126 BPM)
-    this._preloadStarterDecks();
+    // Load saved Cue Store, then auto-load 2 starter tracks
+    this._loadCueStore().finally(() => {
+      this._preloadStarterDecks();
+    });
 
     // Start 60fps UI animation loop
     this._startLoop();
+  }
+
+  // ==================== PERSISTENT CUE & BEATGRID STORAGE ====================
+
+  _getTrackStorageKey(trackItemOrMeta) {
+    if (!trackItemOrMeta) return null;
+    if (trackItemOrMeta.id && /^(demo-|rb-|aud-|sc-|server-)/.test(trackItemOrMeta.id)) {
+      return trackItemOrMeta.id;
+    }
+    const title = String(trackItemOrMeta.title || '').trim().toLowerCase();
+    const artist = String(trackItemOrMeta.artist || '').trim().toLowerCase();
+    return title ? `track:${title}|${artist}` : (trackItemOrMeta.id || null);
+  }
+
+  async _loadCueStore() {
+    // 1. Load localStorage first (instant offline fallback)
+    try {
+      const local = JSON.parse(localStorage.getItem('mixdeck_cue_store_v1') || '{}');
+      if (local && typeof local === 'object') Object.assign(this.cueStore, local);
+    } catch (_) {}
+
+    // 2. Merge server-side persistent JSON (.mixdeck_cues.json)
+    try {
+      const res = await fetch('/api/cues');
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.cues && typeof data.cues === 'object') {
+          Object.assign(this.cueStore, data.cues);
+        }
+      }
+    } catch (_) {}
+  }
+
+  _saveDeckStateToCueStore(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    if (!deck.buffer || !deck.trackMeta) return;
+    const key = this._getTrackStorageKey(deck.trackMeta);
+    if (!key) return;
+
+    const entry = {
+      bpm: deck.analysis ? deck.analysis.bpm : null,
+      firstBeat: deck.analysis ? deck.analysis.firstBeat : 0,
+      cuePoint: deck.cuePoint,
+      hotCues: deck.hotCues.map((hc) => (hc ? { ...hc } : null)),
+      loopStart: deck.loopEnd > deck.loopStart ? deck.loopStart : null,
+      loopEnd: deck.loopEnd > deck.loopStart ? deck.loopEnd : null,
+      updatedAt: Date.now(),
+    };
+    this.cueStore[key] = entry;
+
+    try {
+      localStorage.setItem('mixdeck_cue_store_v1', JSON.stringify(this.cueStore));
+    } catch (_) {}
+
+    fetch('/api/cues/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, data: entry }),
+    }).catch(() => {});
   }
 
   async _preloadStarterDecks() {
@@ -128,14 +206,20 @@ class MixDeckApp {
 
     try {
       let audioBuffer;
+      const savedEntry = this.cueStore[this._getTrackStorageKey(trackItem)] || null;
       const hints = {};
-      if (trackItem.bpm) hints.knownBpm = Number(trackItem.bpm);
-      if (typeof trackItem.firstBeat === 'number') hints.knownFirstBeat = trackItem.firstBeat;
+      if (savedEntry && savedEntry.bpm) hints.knownBpm = Number(savedEntry.bpm);
+      else if (trackItem.bpm) hints.knownBpm = Number(trackItem.bpm);
+
+      if (savedEntry && typeof savedEntry.firstBeat === 'number') hints.knownFirstBeat = savedEntry.firstBeat;
+      else if (typeof trackItem.firstBeat === 'number') hints.knownFirstBeat = trackItem.firstBeat;
 
       if (trackItem.source === 'demo') {
         audioBuffer = await DemoSynthesizer.renderTrack(trackItem.demoId, this.engine.ctx);
-        hints.knownBpm = trackItem.bpm;
-        hints.knownFirstBeat = 0;
+        if (!savedEntry) {
+          hints.knownBpm = trackItem.bpm;
+          hints.knownFirstBeat = 0;
+        }
       } else if (trackItem.file) {
         const arrBuf = await trackItem.file.arrayBuffer();
         audioBuffer = await this._decodeAudioBuffer(arrBuf);
@@ -149,10 +233,16 @@ class MixDeckApp {
       }
 
       const analysis = TrackAnalyzer.analyze(audioBuffer, hints);
+      const savedHasCues = savedEntry && Array.isArray(savedEntry.hotCues) && savedEntry.hotCues.some(Boolean);
+      const savedLoops = (savedEntry && savedEntry.loopEnd > savedEntry.loopStart)
+        ? [{ time: savedEntry.loopStart, end: savedEntry.loopEnd }]
+        : (trackItem.loops || []);
+
       const presetCues = {
-        hotCues: trackItem.hotCues || [],
+        hotCues: savedHasCues ? savedEntry.hotCues : (trackItem.hotCues || []),
         memoryCues: trackItem.memoryCues || [],
-        loops: trackItem.loops || [],
+        cuePoint: (savedEntry && typeof savedEntry.cuePoint === 'number') ? savedEntry.cuePoint : undefined,
+        loops: savedLoops,
       };
 
       deck.loadTrack(audioBuffer, analysis, {
@@ -163,26 +253,30 @@ class MixDeckApp {
         genre: trackItem.genre,
       }, presetCues);
 
+      // Reset Setlist accumulator for this deck
+      this._playAccum[deckId] = { trackId: trackItem.id, sec: 0, logged: false };
+
       // Reset pitch slider UI visually to current deck pitch
       this._syncPitchUI(deckId);
-      this._updateHotCuePadsUI(deckId);
+      this._updateHotCuePadsUI(deckId, { skipSave: true });
       this._updateLoopButtonsUI(deckId);
 
       titleEl.textContent = trackItem.title;
       artistEl.textContent = `${trackItem.artist} · ${trackItem.genre || 'Audio'}`;
-      document.getElementById(`${prefix}-key`).textContent = trackItem.key || '—';
+      document.getElementById(`${prefix}-key`).textContent = CamelotHelper.formatDisplay(trackItem.key || '—');
 
       this.library.updateTrackMetadata(trackItem.id, {
         bpm: analysis.bpm,
         firstBeat: analysis.firstBeat,
         duration: analysis.duration,
+        hotCues: deck.hotCues.map((hc) => (hc ? { ...hc } : null)),
       });
       this.library.setLoadedTrack(deckId, trackItem.id);
       this.engine.syncFxTempo();
 
       if (!opts.silent) {
         const hcCount = deck.hotCues.filter(Boolean).length;
-        const cueInfo = hcCount > 0 ? ` · ${hcCount} Hot Cue(s) Rekordbox` : '';
+        const cueInfo = hcCount > 0 ? ` · ${hcCount} Hot Cue(s) restaurés` : '';
         this.showToast(`Platine ${deckId} : ${trackItem.title} (${analysis.bpm.toFixed(1)} BPM${cueInfo})`);
       }
     } catch (err) {
@@ -363,14 +457,58 @@ class MixDeckApp {
     document.getElementById(`${p}-bpm-half`).addEventListener('click', () => {
       deck.halfBpm();
       this.engine.syncFxTempo();
+      this._saveDeckStateToCueStore(deckId);
     });
     document.getElementById(`${p}-bpm-double`).addEventListener('click', () => {
       deck.doubleBpm();
       this.engine.syncFxTempo();
+      this._saveDeckStateToCueStore(deckId);
     });
     document.getElementById(`${p}-bpm-tap`).addEventListener('click', () => {
       const bpm = deck.tapBpm();
-      if (bpm) this.engine.syncFxTempo();
+      if (bpm) {
+        this.engine.syncFxTempo();
+        this._saveDeckStateToCueStore(deckId);
+      }
+    });
+
+    // Quantize (Q) & Slip Mode toggles
+    const quantBtn = document.getElementById(`${p}-quant-btn`);
+    quantBtn.addEventListener('click', () => {
+      deck.setQuantize(!deck.quantize);
+      quantBtn.classList.toggle('active', deck.quantize);
+    });
+
+    const slipBtn = document.getElementById(`${p}-slip-btn`);
+    slipBtn.addEventListener('click', () => {
+      deck.setSlipMode(!deck.slipMode);
+      slipBtn.classList.toggle('active', deck.slipMode);
+      if (deck.slipMode) {
+        this.showToast(`Platine ${deckId} : Slip Mode activé (scratch, REV et boucles gardent la piste calée)`);
+      }
+    });
+
+    // Beat Jump buttons (-16, -4, -1, +1, +4, +16)
+    document.querySelectorAll(`.jump-group[data-deck="${deckId}"] .jump-btn`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const beats = parseFloat(btn.dataset.jump);
+        deck.beatJump(beats);
+      });
+    });
+
+    // Beatgrid Shift (◄ -10ms, 1 = set downbeat here, ► +10ms)
+    document.getElementById(`${p}-grid-left`).addEventListener('click', () => {
+      deck.shiftBeatgrid(-0.01);
+      this._saveDeckStateToCueStore(deckId);
+    });
+    document.getElementById(`${p}-grid-right`).addEventListener('click', () => {
+      deck.shiftBeatgrid(0.01);
+      this._saveDeckStateToCueStore(deckId);
+    });
+    document.getElementById(`${p}-grid-set`).addEventListener('click', () => {
+      deck.setBeatgridHere();
+      this._saveDeckStateToCueStore(deckId);
+      this.showToast(`Platine ${deckId} : Beatgrid recalée sur la tête de lecture`);
     });
 
     // Auto-Loop buttons
@@ -456,7 +594,7 @@ class MixDeckApp {
     });
   }
 
-  _updateHotCuePadsUI(deckId) {
+  _updateHotCuePadsUI(deckId, opts = {}) {
     const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
     const p = deckId.toLowerCase();
     const pads = document.querySelectorAll(`#${p}-hotcues .hotcue-pad`);
@@ -478,6 +616,9 @@ class MixDeckApp {
       }
     });
     this._persistDeckCuesToLibrary(deckId);
+    if (!opts.skipSave) {
+      this._saveDeckStateToCueStore(deckId);
+    }
   }
 
   // ==================== MIXER & FX ====================
@@ -1180,6 +1321,210 @@ class MixDeckApp {
     urlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doResolve(); });
   }
 
+  // ==================== SETLIST HISTORY MODAL ====================
+
+  _bindSetlistModal() {
+    const modal = document.getElementById('setlist-modal');
+    const openBtn = document.getElementById('btn-setlist');
+    const closeBtn = document.getElementById('btn-close-setlist');
+    const copyBtn = document.getElementById('btn-copy-setlist');
+    const exportBtn = document.getElementById('btn-export-setlist');
+    const clearBtn = document.getElementById('btn-clear-setlist');
+
+    openBtn.addEventListener('click', () => {
+      this._renderSetlist();
+      modal.classList.remove('hidden');
+    });
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    const formatSetlistText = () => {
+      if (this.setlist.length === 0) return 'Aucune piste jouée pour le moment.';
+      return this.setlist
+        .map((e, i) => `${String(i + 1).padStart(2, '0')}. [${e.time}] (Platine ${e.deck}) ${e.artist} - ${e.title} [${e.bpm} BPM | ${e.key}]`)
+        .join('\n');
+    };
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(formatSetlistText());
+        this.showToast('Setlist copiée dans le presse-papiers !');
+      } catch (_) {
+        this.showToast('Impossible de copier automatiquement.');
+      }
+    });
+
+    exportBtn.addEventListener('click', () => {
+      const blob = new Blob([formatSetlistText() + '\n'], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      a.href = url;
+      a.download = `MixDeck-Setlist-${stamp}.txt`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      this.setlist = [];
+      document.getElementById('setlist-count').textContent = '0';
+      this._renderSetlist();
+    });
+  }
+
+  _renderSetlist() {
+    const list = document.getElementById('setlist-list');
+    if (!list) return;
+    if (this.setlist.length === 0) {
+      list.innerHTML = '<div class="usb-empty">Aucune piste enregistrée pour le moment. Lancez un morceau plus de 5 secondes pour qu\'il apparaisse ici !</div>';
+      return;
+    }
+    list.innerHTML = '';
+    this.setlist.forEach((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'sc-result-row';
+      row.innerHTML = `
+        <div class="sc-result-info">
+          <div class="sc-result-title">
+            <span class="mono" style="color:var(--text-muted)">#${String(i + 1).padStart(2, '0')}</span>
+            <span class="src-badge ${item.deck === 'A' ? 'usb' : 'rb'}">${item.deck}</span>
+            ${String(item.title).replace(/</g, '&lt;')}
+          </div>
+          <div class="sc-result-meta">${String(item.artist).replace(/</g, '&lt;')} · <span class="mono">${item.bpm} BPM</span> · <span class="mono">${item.key}</span> · <span class="mono">${item.time}</span></div>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+  }
+
+  _tickSetlist(dtSec) {
+    for (const deckId of ['A', 'B']) {
+      const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+      const acc = this._playAccum[deckId];
+      if (!deck.isPlaying || !deck.trackMeta) continue;
+      if (acc.trackId !== deck.trackMeta.id) {
+        acc.trackId = deck.trackMeta.id;
+        acc.sec = 0;
+        acc.logged = false;
+      }
+      if (!acc.logged) {
+        acc.sec += dtSec;
+        if (acc.sec >= 5.0) {
+          acc.logged = true;
+          const nowStr = new Date().toTimeString().slice(0, 8);
+          this.setlist.push({
+            time: nowStr,
+            deck: deckId,
+            title: deck.trackMeta.title,
+            artist: deck.trackMeta.artist,
+            bpm: deck.getEffectiveBpm().toFixed(1),
+            key: CamelotHelper.formatDisplay(deck.trackMeta.key || '—'),
+          });
+          document.getElementById('setlist-count').textContent = String(this.setlist.length);
+        }
+      }
+    }
+  }
+
+  // ==================== AUTO-MIX ENGINE ====================
+
+  _bindAutoMix() {
+    const btn = document.getElementById('btn-automix');
+    btn.addEventListener('click', () => {
+      this.engine.resume();
+      this.autoMixEnabled = !this.autoMixEnabled;
+      btn.classList.toggle('active', this.autoMixEnabled);
+      if (!this.autoMixEnabled) {
+        this.autoMixTransition = null;
+        this.showToast('Auto-Mix désactivé');
+        return;
+      }
+      this.showToast('Auto-Mix activé : enchaînement automatique avec synchro BPM & fondu');
+      // If neither deck is playing, kick off Deck A smoothly
+      if (!this.engine.deckA.isPlaying && !this.engine.deckB.isPlaying && this.engine.deckA.buffer) {
+        const xf = document.getElementById('crossfader');
+        xf.value = -1;
+        this.engine.setCrossfader(-1);
+        this.engine.deckA.play();
+      }
+    });
+  }
+
+  async _tickAutoMix() {
+    if (!this.autoMixEnabled) return;
+
+    // 1. Animate active crossfade transition
+    if (this.autoMixTransition) {
+      const tr = this.autoMixTransition;
+      const prog = Math.min(1, (performance.now() - tr.startMs) / tr.durationMs);
+      const val = tr.fromXf + (tr.toXf - tr.fromXf) * prog;
+      const xf = document.getElementById('crossfader');
+      xf.value = val.toFixed(3);
+      this.engine.setCrossfader(val);
+
+      if (prog >= 1) {
+        const oldDeck = tr.fromDeck === 'A' ? this.engine.deckA : this.engine.deckB;
+        oldDeck.pause();
+        this.autoMixTransition = null;
+      }
+      return;
+    }
+
+    if (this.autoMixBusy) return;
+
+    // 2. Check active deck remaining time (trigger transition 10s before track end)
+    const dA = this.engine.deckA;
+    const dB = this.engine.deckB;
+    let activeId = null;
+    if (dA.isPlaying && !dB.isPlaying) activeId = 'A';
+    else if (dB.isPlaying && !dA.isPlaying) activeId = 'B';
+    else return;
+
+    const activeDeck = activeId === 'A' ? dA : dB;
+    const nextId = activeId === 'A' ? 'B' : 'A';
+    const nextDeck = nextId === 'A' ? dA : dB;
+    const remain = activeDeck.duration - activeDeck.getCurrentTime();
+
+    if (remain > 10.0) return;
+
+    this.autoMixBusy = true;
+    try {
+      // Load a fresh compatible track onto idle deck if empty or already finished
+      const needsLoad = !nextDeck.buffer || (nextDeck.duration - nextDeck.getCurrentTime() < 15);
+      if (needsLoad) {
+        const exclude = new Set([activeDeck.trackMeta?.id, ...this._recentAutoMixIds.slice(-3)]);
+        const candidate = this.library.pickNextAutoMixTrack(exclude, activeDeck.trackMeta?.key);
+        if (candidate) {
+          this._recentAutoMixIds.push(candidate.id);
+          await this.loadTrackToDeck(candidate, nextId, { silent: true });
+        }
+      }
+
+      if (nextDeck.buffer) {
+        if (!this.blindMode) {
+          nextDeck.syncTo(activeDeck, true);
+          this._syncPitchUI(nextId);
+        }
+        nextDeck.seek(nextDeck.firstBeat || 0);
+        nextDeck.play();
+
+        this.autoMixTransition = {
+          fromDeck: activeId,
+          toDeck: nextId,
+          startMs: performance.now(),
+          durationMs: 7500,
+          fromXf: this.engine.crossfader,
+          toXf: nextId === 'A' ? -1 : 1,
+        };
+        this.showToast(`Auto-Mix → transition vers Platine ${nextId} (${nextDeck.trackMeta?.title || ''})`);
+      }
+    } finally {
+      this.autoMixBusy = false;
+    }
+  }
+
   // ==================== DRAG & DROP ====================
 
   _bindDragAndDrop() {
@@ -1298,9 +1643,21 @@ class MixDeckApp {
       } else if (sub === 'brake') {
         deck.vinylBrake = !deck.vinylBrake;
         document.getElementById(`${p}-brake-btn`).classList.toggle('active', deck.vinylBrake);
+      } else if (sub === 'quantize') {
+        deck.setQuantize(!deck.quantize);
+        document.getElementById(`${p}-quant-btn`).classList.toggle('active', deck.quantize);
+      } else if (sub === 'slip') {
+        deck.setSlipMode(!deck.slipMode);
+        document.getElementById(`${p}-slip-btn`).classList.toggle('active', deck.slipMode);
+      } else if (sub.startsWith('jump.')) {
+        const beats = parseFloat(sub.slice(5));
+        if (!Number.isNaN(beats)) deck.beatJump(beats);
       } else if (sub === 'tap') {
         const bpm = deck.tapBpm();
-        if (bpm) this.engine.syncFxTempo();
+        if (bpm) {
+          this.engine.syncFxTempo();
+          this._saveDeckStateToCueStore(deckId);
+        }
       } else if (sub.startsWith('loop.')) {
         const lcmd = sub.slice(5);
         if (lcmd === 'in') deck.setLoopIn();
@@ -1363,6 +1720,8 @@ class MixDeckApp {
             const next = !this.engine.fxState.enabled;
             this.engine.setFxParams({ enabled: next });
             document.getElementById('btn-fx-on').classList.toggle('active', next);
+          } else if (actionId === 'mixer.automix') {
+            document.getElementById('btn-automix').click();
           } else if (actionId === 'mixer.blind') {
             document.getElementById('btn-blind-mode').click();
           } else if (actionId.startsWith('sampler.')) {
@@ -1486,6 +1845,10 @@ class MixDeckApp {
 
   _startLoop() {
     const tick = () => {
+      const nowMs = performance.now();
+      const dtSec = Math.min(0.2, Math.max(0, (nowMs - this._lastFrameMs) / 1000));
+      this._lastFrameMs = nowMs;
+
       // 1. Waveforms & Jog Wheels
       this.waveforms.draw(this.blindMode);
       this.jogA.draw(this.blindMode);
@@ -1503,9 +1866,23 @@ class MixDeckApp {
       this._updateDeckReadouts('B', this.engine.deckB, this.engine.deckA);
       this._updatePhaseMeter();
 
-      // 4. Recording timer
+      // 4. Harmonic Reference Key (Camelot Wheel live highlighting)
+      const dA = this.engine.deckA;
+      const dB = this.engine.deckB;
+      let refKey = null;
+      if (dA.isPlaying && !dB.isPlaying) refKey = dA.trackMeta?.key;
+      else if (dB.isPlaying && !dA.isPlaying) refKey = dB.trackMeta?.key;
+      else if (dA.isPlaying && dB.isPlaying) refKey = this.engine.crossfader <= 0 ? dA.trackMeta?.key : dB.trackMeta?.key;
+      else refKey = dA.trackMeta?.key || dB.trackMeta?.key;
+      this.library.setHarmonicReferenceKey(refKey);
+
+      // 5. Setlist History & Auto-Mix
+      this._tickSetlist(dtSec);
+      this._tickAutoMix();
+
+      // 6. Recording timer
       if (this.engine.isRecording) {
-        const elapsedSec = (performance.now() - this.recStartTime) / 1000;
+        const elapsedSec = (nowMs - this.recStartTime) / 1000;
         document.getElementById('rec-label').textContent = this._formatMinSec(elapsedSec);
       }
 
