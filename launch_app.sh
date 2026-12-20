@@ -3,33 +3,76 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-PORT="${PORT:-8080}"
-URL="http://127.0.0.1:${PORT}"
+PORT_FILE="/tmp/mixdeck-studio-${USER:-user}.port"
 LOG_FILE="/tmp/mixdeck-studio-${USER:-user}.log"
 
-is_server_up() {
-  python3 -c "
-import urllib.request, sys
+is_this_mixdeck() {
+  local p="$1"
+  python3 - "$p" "$APP_DIR" <<'PY'
+import json, sys, urllib.request
+port, expected_root = sys.argv[1], sys.argv[2]
 try:
-    urllib.request.urlopen('${URL}/api/local-tracks', timeout=0.6)
-    sys.exit(0)
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=0.6) as r:
+        data = json.loads(r.read().decode("utf-8"))
+        ok = (
+            data.get("app") == "mixdeck-studio"
+            and data.get("root") == expected_root
+            and data.get("index_ok") is True
+        )
+        sys.exit(0 if ok else 1)
 except Exception:
     sys.exit(1)
-" >/dev/null 2>&1
+PY
 }
 
-# Démarre le serveur local en arrière-plan s'il ne tourne pas déjà
-if ! is_server_up; then
-  nohup python3 "${APP_DIR}/server.py" "${PORT}" --no-open >"${LOG_FILE}" 2>&1 &
-  for _ in $(seq 1 30); do
-    if is_server_up; then
+find_free_port() {
+  python3 - "${1:-8080}" <<'PY'
+import socket, sys
+start = int(sys.argv[1])
+candidates = list(range(start, start + 30)) + list(range(8780, 8820))
+for p in candidates:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind(("127.0.0.1", p))
+            print(p)
+            sys.exit(0)
+        except OSError:
+            continue
+sys.exit(1)
+PY
+}
+
+CHOSEN_PORT=""
+
+# 1. Réutiliser le serveur déjà actif pour CE dossier si possible
+if [[ -f "${PORT_FILE}" ]]; then
+  SAVED_PORT="$(cat "${PORT_FILE}" 2>/dev/null || true)"
+  if [[ "${SAVED_PORT}" =~ ^[0-9]+$ ]] && is_this_mixdeck "${SAVED_PORT}"; then
+    CHOSEN_PORT="${SAVED_PORT}"
+  fi
+fi
+
+if [[ -z "${CHOSEN_PORT}" ]] && is_this_mixdeck "${PORT:-8080}"; then
+  CHOSEN_PORT="${PORT:-8080}"
+fi
+
+# 2. Sinon, choisir automatiquement un port libre et démarrer server.py en arrière-plan
+if [[ -z "${CHOSEN_PORT}" ]]; then
+  CHOSEN_PORT="$(find_free_port "${PORT:-8080}")"
+  nohup python3 "${APP_DIR}/server.py" "${CHOSEN_PORT}" --no-open >"${LOG_FILE}" 2>&1 &
+  echo "${CHOSEN_PORT}" > "${PORT_FILE}"
+
+  for _ in $(seq 1 40); do
+    if is_this_mixdeck "${CHOSEN_PORT}"; then
       break
     fi
     sleep 0.1
   done
 fi
 
-# Ouvre en mode fenêtre d'application autonome (sans barre d'adresse) si un navigateur Chromium est présent
+URL="http://127.0.0.1:${CHOSEN_PORT}"
+
+# 3. Ouvrir en mode fenêtre autonome (Chromium/Chrome/Brave) ou navigateur par défaut (Firefox)
 for browser in google-chrome google-chrome-stable chromium chromium-browser brave-browser microsoft-edge vivaldi; do
   if command -v "${browser}" >/dev/null 2>&1; then
     exec "${browser}" --app="${URL}" --class=MixDeckStudio --window-size=1440,900 >/dev/null 2>&1 &
@@ -37,7 +80,6 @@ for browser in google-chrome google-chrome-stable chromium chromium-browser brav
   fi
 done
 
-# Repli sur le navigateur par défaut (ex: Firefox)
 if command -v xdg-open >/dev/null 2>&1; then
   exec xdg-open "${URL}" >/dev/null 2>&1 &
   exit 0

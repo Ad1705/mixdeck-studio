@@ -122,6 +122,15 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
+        if path == "/api/health":
+            self._send_json({
+                "app": "mixdeck-studio",
+                "root": str(BASE_DIR),
+                "index_ok": (PUBLIC_DIR / "index.html").is_file(),
+                "port": ACTIVE_PORT,
+            })
+            return
+
         if path == "/api/local-tracks":
             self._handle_local_tracks()
             return
