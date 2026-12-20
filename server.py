@@ -32,6 +32,7 @@ from rekordbox_parser import (
     scan_usb_or_folder,
 )
 from soundcloud_client import SoundCloudClient, SoundCloudError
+from stems_engine import StemsEngine
 
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = BASE_DIR / "public"
@@ -39,6 +40,7 @@ TRACKS_DIR = BASE_DIR / "tracks"
 CUES_DB_PATH = BASE_DIR / ".mixdeck_cues.json"
 SC_CLIENT = SoundCloudClient(BASE_DIR / ".soundcloud_config.json")
 AUDIUS_CLIENT = AudiusClient()
+STEMS_ENGINE = StemsEngine(BASE_DIR)
 ACTIVE_PORT = 8080
 
 _CUES_LOCK = threading.Lock()
@@ -167,6 +169,40 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/cues":
             self._send_json({"cues": _read_cues_db()})
+            return
+
+        if path == "/api/stems/status":
+            qs = urllib.parse.parse_qs(parsed.query)
+            refresh = (qs.get("refresh") or [""])[0] == "1"
+            self._send_json(STEMS_ENGINE.get_status(refresh=refresh))
+            return
+
+        if path == "/api/stems/cached":
+            qs = urllib.parse.parse_qs(parsed.query)
+            key = (qs.get("key") or [""])[0]
+            urls = STEMS_ENGINE.get_cached_urls(key) if key else None
+            self._send_json({"cached": bool(urls), "stems": urls})
+            return
+
+        if path.startswith("/api/stems/job/"):
+            jid = path[len("/api/stems/job/") :].strip("/")
+            job = STEMS_ENGINE.get_job(jid)
+            if not job:
+                self._send_json({"error": "Tâche Stems introuvable."}, status=404)
+                return
+            self._send_json(job)
+            return
+
+        if path.startswith("/api/stems/audio/"):
+            parts = path[len("/api/stems/audio/") :].strip("/").split("/")
+            if len(parts) != 2:
+                self.send_error(400, "Invalid stems audio path")
+                return
+            target = STEMS_ENGINE.resolve_cached_stem_file(parts[0], parts[1])
+            if not target:
+                self.send_error(404, "Stem file not found")
+                return
+            self._serve_audio_path(target)
             return
 
         if path == "/api/usb-drives":
@@ -335,6 +371,25 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json({"ok": True})
             except Exception as e:
                 self._send_json({"error": str(e)}, status=500)
+            return
+
+        if path == "/api/stems/separate":
+            try:
+                qs = urllib.parse.parse_qs(parsed.query)
+                tkey = (qs.get("key") or [""])[0].strip()
+                ext = (qs.get("ext") or [".wav"])[0].strip()
+                length = int(self.headers.get("Content-Length", "0"))
+                if not tkey:
+                    self._send_json({"error": "Clé de piste manquante."}, status=400)
+                    return
+                if length > 160 * 1024 * 1024:
+                    self._send_json({"error": "Fichier audio trop volumineux (>160 Mo)."}, status=413)
+                    return
+                audio_bytes = self.rfile.read(length) if length > 0 else b""
+                res = STEMS_ENGINE.start_separation(tkey, audio_bytes, suffix=ext)
+                self._send_json(res)
+            except Exception as e:
+                self._send_json({"error": f"Erreur Stems IA : {e}"}, status=500)
             return
 
         self.send_error(404, "Unknown API endpoint")

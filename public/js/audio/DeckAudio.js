@@ -24,8 +24,15 @@ export class DeckAudio {
     // Playback state
     this.isPlaying = false;
     this.source = null;
+    this.aiSources = [];
     this.direction = 1; // 1 = forward, -1 = reverse
     this.reverseHold = false;
+
+    // Hybrid Stems (Real-time DSP + optional 4-track AI Demucs)
+    this.stemEnabled = { vocals: true, drums: true, bass: true, other: true };
+    this.stemMode = 'dsp'; // 'dsp' | 'ai'
+    this.aiStems = null;
+    this.aiStemsReversed = null;
 
     // Drift-free timeline anchor
     this.anchorCtxTime = 0;
@@ -83,6 +90,124 @@ export class DeckAudio {
     this.sourceGain = c.createGain();
     this.sourceGain.gain.value = 1.0;
 
+    // Dedicated AI Stem Gains (4 sample-locked AudioBufferSourceNodes -> sourceGain)
+    this.aiStemGains = {};
+    for (const s of ['vocals', 'drums', 'bass', 'other']) {
+      const g = c.createGain();
+      g.gain.value = 1.0;
+      g.connect(this.sourceGain);
+      this.aiStemGains[s] = g;
+    }
+
+    // Hybrid Stems Router: transparent bypass vs real-time 4-stem DSP matrix
+    this.dspBypassGain = c.createGain();
+    this.dspBypassGain.gain.value = 1.0;
+
+    this.dspMatrixOut = c.createGain();
+    this.dspMatrixOut.gain.value = 0.0;
+
+    // --- Real-Time DSP 4-Stem Matrix ---
+    this.dspStemGains = {
+      vocals: c.createGain(),
+      drums: c.createGain(),
+      bass: c.createGain(),
+      other: c.createGain(),
+    };
+
+    // 1. BASS Stem (< 220 Hz, 2-pole lowpass)
+    const bassLp1 = c.createBiquadFilter();
+    bassLp1.type = 'lowpass';
+    bassLp1.frequency.value = 220;
+    const bassLp2 = c.createBiquadFilter();
+    bassLp2.type = 'lowpass';
+    bassLp2.frequency.value = 220;
+    this.sourceGain.connect(bassLp1);
+    bassLp1.connect(bassLp2);
+    bassLp2.connect(this.dspStemGains.bass);
+    this.dspStemGains.bass.connect(this.dspMatrixOut);
+
+    // High-pass > 220 Hz feed for Mid/Side Vocal + Inst + Drums
+    const aboveBassHp = c.createBiquadFilter();
+    aboveBassHp.type = 'highpass';
+    aboveBassHp.frequency.value = 220;
+    this.sourceGain.connect(aboveBassHp);
+
+    // Mid/Side decomposition (Mid = 0.5*(L+R), Side = 0.5*(L-R))
+    const msSplit = c.createChannelSplitter(2);
+    aboveBassHp.connect(msSplit);
+
+    const midL = c.createGain(); midL.gain.value = 0.5;
+    const midR = c.createGain(); midR.gain.value = 0.5;
+    const midBus = c.createGain();
+    msSplit.connect(midL, 0);
+    msSplit.connect(midR, 1);
+    midL.connect(midBus);
+    midR.connect(midBus);
+
+    const sideL = c.createGain(); sideL.gain.value = 0.5;
+    const sideR = c.createGain(); sideR.gain.value = -0.5;
+    const sideBus = c.createGain();
+    msSplit.connect(sideL, 0);
+    msSplit.connect(sideR, 1);
+    sideL.connect(sideBus);
+    sideR.connect(sideBus);
+
+    // 2. VOCALS Stem (Center Mid presence band 280 Hz – 4000 Hz)
+    const vocHp = c.createBiquadFilter();
+    vocHp.type = 'highpass';
+    vocHp.frequency.value = 280;
+    const vocLp = c.createBiquadFilter();
+    vocLp.type = 'lowpass';
+    vocLp.frequency.value = 4000;
+    midBus.connect(vocHp);
+    vocHp.connect(vocLp);
+    vocLp.connect(this.dspStemGains.vocals);
+    this.dspStemGains.vocals.connect(this.dspMatrixOut);
+
+    // 3. INST / OTHER Stem (Stereo Side re-widened L=+1/R=-1 + low-mid harmonic warmth)
+    const sideLp = c.createBiquadFilter();
+    sideLp.type = 'lowpass';
+    sideLp.frequency.value = 6500;
+    sideBus.connect(sideLp);
+
+    const sideInvR = c.createGain(); sideInvR.gain.value = -1.25;
+    const sidePosL = c.createGain(); sidePosL.gain.value = 1.25;
+    const sideMerger = c.createChannelMerger(2);
+    sideLp.connect(sidePosL);
+    sideLp.connect(sideInvR);
+    sidePosL.connect(sideMerger, 0, 0);
+    sideInvR.connect(sideMerger, 0, 1);
+    sideMerger.connect(this.dspStemGains.other);
+
+    // Gentle low-mid body for mono compatibility when vocals are muted
+    const warmMidLp = c.createBiquadFilter();
+    warmMidLp.type = 'lowpass';
+    warmMidLp.frequency.value = 480;
+    const warmMidGain = c.createGain();
+    warmMidGain.gain.value = 0.35;
+    midBus.connect(warmMidLp);
+    warmMidLp.connect(warmMidGain);
+    warmMidGain.connect(this.dspStemGains.other);
+    this.dspStemGains.other.connect(this.dspMatrixOut);
+
+    // 4. DRUMS Stem (Crisp highs > 4000 Hz + punchy kick/snare snap ~170 Hz)
+    const drumHiHp = c.createBiquadFilter();
+    drumHiHp.type = 'highpass';
+    drumHiHp.frequency.value = 4000;
+    aboveBassHp.connect(drumHiHp);
+    drumHiHp.connect(this.dspStemGains.drums);
+
+    const drumSnapBp = c.createBiquadFilter();
+    drumSnapBp.type = 'bandpass';
+    drumSnapBp.frequency.value = 175;
+    drumSnapBp.Q.value = 1.3;
+    const drumSnapGain = c.createGain();
+    drumSnapGain.gain.value = 0.6;
+    this.sourceGain.connect(drumSnapBp);
+    drumSnapBp.connect(drumSnapGain);
+    drumSnapGain.connect(this.dspStemGains.drums);
+    this.dspStemGains.drums.connect(this.dspMatrixOut);
+
     // Trim / Gain
     this.trimGain = c.createGain();
     this.trimGain.gain.value = this.trim;
@@ -132,8 +257,10 @@ export class DeckAudio {
     this.fxSendGain = c.createGain();
     this.fxSendGain.gain.value = 0;
 
-    // Dry bus to master (can be ducked slightly if needed, or parallel send)
-    this.sourceGain.connect(this.trimGain);
+    // Main stem router into Trim -> 3-band EQ -> Color Filter
+    this.sourceGain.connect(this.dspBypassGain);
+    this.dspBypassGain.connect(this.trimGain);
+    this.dspMatrixOut.connect(this.trimGain);
     this.trimGain.connect(this.eqLow);
     this.eqLow.connect(this.eqMid);
     this.eqMid.connect(this.eqHigh);
@@ -173,6 +300,13 @@ export class DeckAudio {
     this.reversedBuffer = this._createReversedBuffer(audioBuffer);
     this.analysis = analysis;
     this.trackMeta = meta;
+
+    // Reset Stems state for newly loaded track
+    this.aiStems = null;
+    this.aiStemsReversed = null;
+    this.stemMode = 'dsp';
+    this.stemEnabled = { vocals: true, drums: true, bass: true, other: true };
+    this._applyStemGains();
 
     this.hotCues = new Array(8).fill(null);
 
@@ -314,20 +448,11 @@ export class DeckAudio {
 
     const dir = signedRate >= 0 ? 1 : -1;
     this.direction = dir;
-
-    const src = this.ctx.createBufferSource();
-    src.playbackRate.value = Math.min(4.0, Math.max(0.05, absRate));
+    const rateVal = Math.min(4.0, Math.max(0.05, absRate));
 
     let offset = Math.max(0, Math.min(this.duration - 0.005, trackTime));
-    if (dir === 1) {
-      src.buffer = this.buffer;
-      if (this.loopActive && this.loopEnd > this.loopStart && offset < this.loopEnd) {
-        src.loop = true;
-        src.loopStart = this.loopStart;
-        src.loopEnd = this.loopEnd;
-      }
-    } else {
-      src.buffer = this.reversedBuffer;
+    const useLoop = dir === 1 && this.loopActive && this.loopEnd > this.loopStart && offset < this.loopEnd;
+    if (dir === -1) {
       offset = Math.max(0, Math.min(this.duration - 0.005, this.duration - offset));
     }
 
@@ -337,13 +462,11 @@ export class DeckAudio {
     this.sourceGain.gain.setValueAtTime(0.001, now);
     this.sourceGain.gain.linearRampToValueAtTime(1.0, now + 0.006);
 
-    src.connect(this.sourceGain);
-    src.onended = () => {
-      if (this.source === src && !this.scratching) {
-        // Reached natural end of track
+    const onEndHandler = (refSrc) => () => {
+      if (this.source === refSrc && !this.scratching) {
         const cur = this.getCurrentTime();
         if ((this.direction === 1 && cur >= this.duration - 0.05) || (this.direction === -1 && cur <= 0.05)) {
-          this.source = null;
+          this.stopSource();
           this.isPlaying = false;
           this.pausedTime = this.direction === 1 ? this.duration : 0;
           this.anchorTrackTime = this.pausedTime;
@@ -351,14 +474,66 @@ export class DeckAudio {
       }
     };
 
-    src.start(now, offset);
-    this.source = src;
+    if (this.stemMode === 'ai' && this.aiStems) {
+      // True 4-track sample-locked AI Stems playback!
+      const bank = dir === 1 ? this.aiStems : this.aiStemsReversed;
+      const srcs = [];
+      for (const name of ['vocals', 'drums', 'bass', 'other']) {
+        const buf = bank[name];
+        if (!buf) continue;
+        const s = this.ctx.createBufferSource();
+        s.buffer = buf;
+        s.playbackRate.value = rateVal;
+        if (useLoop) {
+          s.loop = true;
+          s.loopStart = this.loopStart;
+          s.loopEnd = this.loopEnd;
+        }
+        s.connect(this.aiStemGains[name]);
+        srcs.push(s);
+      }
+      this.aiSources = srcs;
+      this.source = srcs[0] || null;
+      if (this.source) this.source.onended = onEndHandler(this.source);
+      for (const s of srcs) {
+        s.start(now, Math.min(offset, s.buffer.duration - 0.005));
+      }
+    } else {
+      // Standard single buffer (with instant real-time DSP Stems matrix)
+      const src = this.ctx.createBufferSource();
+      src.buffer = dir === 1 ? this.buffer : this.reversedBuffer;
+      src.playbackRate.value = rateVal;
+      if (useLoop) {
+        src.loop = true;
+        src.loopStart = this.loopStart;
+        src.loopEnd = this.loopEnd;
+      }
+      src.connect(this.sourceGain);
+      src.onended = onEndHandler(src);
+      src.start(now, offset);
+      this.source = src;
+      this.aiSources = [];
+    }
+
     this.anchorTrackTime = trackTime;
     this.anchorCtxTime = now;
     this.isPlaying = true;
   }
 
   stopSource() {
+    if (this.aiSources && this.aiSources.length > 0) {
+      const oldList = this.aiSources;
+      this.aiSources = [];
+      this.source = null;
+      for (const old of oldList) {
+        try {
+          old.onended = null;
+          old.stop();
+          old.disconnect();
+        } catch (_) {}
+      }
+      return;
+    }
     if (this.source) {
       const old = this.source;
       this.source = null;
@@ -368,6 +543,12 @@ export class DeckAudio {
         old.disconnect();
       } catch (_) {}
     }
+  }
+
+  _allActiveSources() {
+    return this.aiSources && this.aiSources.length > 0
+      ? this.aiSources
+      : (this.source ? [this.source] : []);
   }
 
   // ==================== TRANSPORT ====================
@@ -397,18 +578,21 @@ export class DeckAudio {
     const nowPos = this.getCurrentTime();
 
     if (this.vinylBrake && this.source) {
-      // Short authentic vinyl slowdown (~220ms)
-      const src = this.source;
+      // Short authentic vinyl slowdown (~220ms) across all active sources (single or 4 AI stems)
+      const srcs = this._allActiveSources();
       const now = this.ctx.currentTime;
       try {
-        src.playbackRate.cancelScheduledValues(now);
-        src.playbackRate.setValueAtTime(src.playbackRate.value, now);
-        src.playbackRate.exponentialRampToValueAtTime(0.05, now + 0.22);
+        for (const s of srcs) {
+          s.playbackRate.cancelScheduledValues(now);
+          s.playbackRate.setValueAtTime(s.playbackRate.value, now);
+          s.playbackRate.exponentialRampToValueAtTime(0.05, now + 0.22);
+          s.stop(now + 0.24);
+        }
         this.sourceGain.gain.setValueAtTime(1.0, now);
         this.sourceGain.gain.linearRampToValueAtTime(0.001, now + 0.23);
-        src.stop(now + 0.24);
       } catch (_) {}
       this.source = null;
+      this.aiSources = [];
       this.isPlaying = false;
       this.pausedTime = Math.min(this.duration, nowPos + 0.08);
       this.anchorTrackTime = this.pausedTime;
@@ -644,9 +828,9 @@ export class DeckAudio {
 
   _applyLiveRate() {
     if (!this.isPlaying || this.scratching) return;
-    if (this.source) {
-      const rate = Math.abs(this._activeSignedRate());
-      this.source.playbackRate.setTargetAtTime(Math.min(4, Math.max(0.05, rate)), this.ctx.currentTime, 0.008);
+    const rate = Math.min(4, Math.max(0.05, Math.abs(this._activeSignedRate())));
+    for (const s of this._allActiveSources()) {
+      s.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.008);
     }
   }
 
@@ -796,7 +980,10 @@ export class DeckAudio {
       this._startSourceAt(cur, clamped);
     } else {
       this._commitAnchor();
-      this.source.playbackRate.setTargetAtTime(Math.abs(clamped), this.ctx.currentTime, 0.01);
+      const absRate = Math.abs(clamped);
+      for (const s of this._allActiveSources()) {
+        s.playbackRate.setTargetAtTime(absRate, this.ctx.currentTime, 0.01);
+      }
     }
   }
 
@@ -894,7 +1081,89 @@ export class DeckAudio {
     if (this.isPlaying && this.source) {
       this.anchorTrackTime = cur;
       this.anchorCtxTime = this.ctx.currentTime;
-      this.source.loop = false;
+      for (const s of this._allActiveSources()) {
+        s.loop = false;
+      }
+    }
+  }
+
+  // ==================== HYBRID STEMS (REAL-TIME DSP + TRUE 4-TRACK AI) ====================
+
+  _applyStemGains() {
+    const now = this.ctx.currentTime;
+    const { vocals, drums, bass, other } = this.stemEnabled;
+    const allOn = vocals && drums && bass && other;
+
+    if (this.stemMode === 'ai' && this.aiStems) {
+      // Bypass DSP matrix; control each isolated AI stem directly
+      this.dspBypassGain.gain.setTargetAtTime(1.0, now, 0.012);
+      this.dspMatrixOut.gain.setTargetAtTime(0.0, now, 0.012);
+      for (const name of ['vocals', 'drums', 'bass', 'other']) {
+        this.aiStemGains[name].gain.setTargetAtTime(this.stemEnabled[name] ? 1.0 : 0.0, now, 0.012);
+      }
+    } else {
+      // Real-Time DSP Stems: transparent bypass when all 4 ON, active 4-band Mid/Side matrix when any muted
+      for (const name of ['vocals', 'drums', 'bass', 'other']) {
+        this.aiStemGains[name].gain.setTargetAtTime(1.0, now, 0.012);
+        this.dspStemGains[name].gain.setTargetAtTime(this.stemEnabled[name] ? 1.0 : 0.0, now, 0.015);
+      }
+      this.dspBypassGain.gain.setTargetAtTime(allOn ? 1.0 : 0.0, now, 0.015);
+      this.dspMatrixOut.gain.setTargetAtTime(allOn ? 0.0 : 1.0, now, 0.015);
+    }
+  }
+
+  toggleStem(name) {
+    if (!(name in this.stemEnabled)) return;
+    this.stemEnabled[name] = !this.stemEnabled[name];
+    this._applyStemGains();
+  }
+
+  /**
+   * Solo un stem (ex: Acapella en 1 clic droit sur VOC).
+   * Si ce stem était déjà seul actif, réactive les 4 stems.
+   */
+  soloStem(name) {
+    if (!(name in this.stemEnabled)) return;
+    const othersOff = Object.entries(this.stemEnabled).every(([k, v]) => (k === name ? v : !v));
+    if (othersOff) {
+      this.resetStems();
+    } else {
+      for (const k of Object.keys(this.stemEnabled)) {
+        this.stemEnabled[k] = k === name;
+      }
+      this._applyStemGains();
+    }
+  }
+
+  resetStems() {
+    this.stemEnabled = { vocals: true, drums: true, bass: true, other: true };
+    this._applyStemGains();
+  }
+
+  loadAiStems(stemsBuffers) {
+    if (!stemsBuffers || !stemsBuffers.vocals) return;
+    this.aiStems = stemsBuffers;
+    this.aiStemsReversed = {};
+    for (const name of ['vocals', 'drums', 'bass', 'other']) {
+      if (stemsBuffers[name]) {
+        this.aiStemsReversed[name] = this._createReversedBuffer(stemsBuffers[name]);
+      }
+    }
+    this.setStemMode('ai');
+  }
+
+  setStemMode(mode) {
+    if (mode === 'ai' && !this.aiStems) return;
+    if (this.stemMode === mode) {
+      this._applyStemGains();
+      return;
+    }
+    const wasPlaying = this.isPlaying;
+    const cur = this.getCurrentTime();
+    this.stemMode = mode;
+    this._applyStemGains();
+    if (wasPlaying) {
+      this._startSourceAt(cur, this._activeSignedRate());
     }
   }
 

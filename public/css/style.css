@@ -597,6 +597,148 @@ html, body {
   gap: 3px;
 }
 
+/* Hybrid Stems Bar */
+.stems-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 4px 7px;
+}
+
+.stems-head-tag {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stems-mode-badge {
+  font-size: 8px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  letter-spacing: 0.5px;
+}
+
+.stems-mode-badge.dsp {
+  background: rgba(0, 229, 255, 0.16);
+  color: var(--accent-a);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+}
+
+.stems-mode-badge.ai {
+  background: rgba(204, 15, 224, 0.28);
+  color: #f3a8ff;
+  border: 1px solid #cc0fe0;
+  box-shadow: 0 0 8px rgba(204, 15, 224, 0.45);
+}
+
+.stems-pads {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+
+.stem-btn {
+  flex: 1;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: #141926;
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+
+.stem-btn:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.stem-btn.active.stem-vocals {
+  background: rgba(255, 64, 129, 0.22);
+  border-color: #ff4081;
+  color: #ff80ab;
+}
+
+.stem-btn.active.stem-drums {
+  background: rgba(0, 229, 255, 0.2);
+  border-color: var(--accent-a);
+  color: var(--accent-a);
+}
+
+.stem-btn.active.stem-bass {
+  background: rgba(255, 171, 0, 0.22);
+  border-color: var(--amber);
+  color: #ffd54f;
+}
+
+.stem-btn.active.stem-other {
+  background: rgba(179, 136, 255, 0.22);
+  border-color: var(--purple);
+  color: #d8c2ff;
+}
+
+.stem-ai-btn {
+  padding: 3px 8px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(204, 15, 224, 0.55);
+  background: rgba(204, 15, 224, 0.16);
+  color: #f3a8ff;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stem-ai-btn:hover {
+  background: rgba(204, 15, 224, 0.32);
+  color: #ffffff;
+}
+
+.stem-ai-btn.active {
+  background: #cc0fe0;
+  border-color: #f3a8ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(204, 15, 224, 0.55);
+}
+
+.stem-ai-btn.loading {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+.stems-cmd-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stems-cmd-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.stems-cmd {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: #0a0e17;
+  border: 1px solid var(--border-strong);
+  color: var(--accent-a);
+  font-size: 11px;
+  user-select: all;
+  -webkit-user-select: all;
+  overflow-x: auto;
+}
+
 .automix-btn.active {
   background: rgba(0, 230, 118, 0.24);
   border-color: var(--green);

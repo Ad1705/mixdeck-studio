@@ -44,6 +44,9 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
   - **8 Hot Cues** colorés par platine (clic gauche = poser/sauter, clic droit ou `Shift`+clic = effacer) avec **sauvegarde automatique persistante** (Hot Cues, Boucles, BPM & Beatgrid conservés entre vos sessions).
   - **Boucles (Loops)** automatiques synchronisées au BPM (`¼`, `½`, `1`, `2`, `4`, `8` temps) + boucles manuelles `IN / OUT / EXIT / ÷2 / ×2`.
   - **Beat Jump (`−16`, `−4`, `−1`, `+1`, `+4`, `+16` temps)**, **Beatgrid Shift (`◄` `1` `►`)**, **Quantize (`Q`)** et **Slip Mode (`SLIP`)** avec tête de lecture fantôme sur la waveform.
+  - **Stems Hybrides (`VOC` / `DRM` / `BAS` / `INS`)** :
+    - **Mode DSP temps réel** actif immédiatement dès le lancement (zéro installation ; clic gauche = couper/activer, clic droit = Solo *Acapella / Drums / Bass / Inst*).
+    - **Mode Stems IA optionnel (`✨ IA`)** via Demucs (`htdemucs`) en local avec cache disque automatique (`.venv-stems` -> `pip install demucs`).
   - **Mixage harmonique (Roue de Camelot)** : affichage Camelot (`Am · 8A`), surlignage automatique en vert des morceaux compatibles dans le Bac à Disques et filtre **🎯 Harmoniques**.
   - **Auto-Mix (`AUTO`)** (enchaînement automatique avec synchro BPM & fondu) et **Historique de session (`📜 Setlist`)** exportable en `.txt`.
 - **Table de mixage 2 voies (style DJM)** :

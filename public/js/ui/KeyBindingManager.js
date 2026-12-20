@@ -74,6 +74,11 @@ export const KEY_ACTIONS = [
   { id: 'deckA.jump.+1', group: 'A', cat: 'Beat Jump', label: 'Beat Jump +1 temps A', defaultCode: null, selector: '.jump-group[data-deck="A"] .jump-btn[data-jump="1"]' },
   { id: 'deckA.jump.+4', group: 'A', cat: 'Beat Jump', label: 'Beat Jump +4 temps A', defaultCode: null, selector: '.jump-group[data-deck="A"] .jump-btn[data-jump="4"]' },
 
+  { id: 'deckA.stem.vocals', group: 'A', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Voix (VOC) A', defaultCode: null, selector: '.stems-pads[data-deck="A"] .stem-btn[data-stem="vocals"]' },
+  { id: 'deckA.stem.drums', group: 'A', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Batterie (DRM) A', defaultCode: null, selector: '.stems-pads[data-deck="A"] .stem-btn[data-stem="drums"]' },
+  { id: 'deckA.stem.bass', group: 'A', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Basse (BAS) A', defaultCode: null, selector: '.stems-pads[data-deck="A"] .stem-btn[data-stem="bass"]' },
+  { id: 'deckA.stem.other', group: 'A', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Instruments (INS) A', defaultCode: null, selector: '.stems-pads[data-deck="A"] .stem-btn[data-stem="other"]' },
+
   { id: 'deckA.loop.4', group: 'A', cat: 'Boucles', label: 'Auto-Loop 4 temps A', defaultCode: 'KeyQ', selector: '.loop-beats-group[data-deck="A"] .loop-btn[data-beats="4"]' },
   { id: 'deckA.loop.in', group: 'A', cat: 'Boucles', label: 'Loop IN A', defaultCode: 'KeyW', selector: '#a-loop-in' },
   { id: 'deckA.loop.out', group: 'A', cat: 'Boucles', label: 'Loop OUT A', defaultCode: 'KeyE', selector: '#a-loop-out' },
@@ -121,6 +126,11 @@ export const KEY_ACTIONS = [
   { id: 'deckB.jump.-1', group: 'B', cat: 'Beat Jump', label: 'Beat Jump −1 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="-1"]' },
   { id: 'deckB.jump.+1', group: 'B', cat: 'Beat Jump', label: 'Beat Jump +1 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="1"]' },
   { id: 'deckB.jump.+4', group: 'B', cat: 'Beat Jump', label: 'Beat Jump +4 temps B', defaultCode: null, selector: '.jump-group[data-deck="B"] .jump-btn[data-jump="4"]' },
+
+  { id: 'deckB.stem.vocals', group: 'B', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Voix (VOC) B', defaultCode: null, selector: '.stems-pads[data-deck="B"] .stem-btn[data-stem="vocals"]' },
+  { id: 'deckB.stem.drums', group: 'B', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Batterie (DRM) B', defaultCode: null, selector: '.stems-pads[data-deck="B"] .stem-btn[data-stem="drums"]' },
+  { id: 'deckB.stem.bass', group: 'B', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Basse (BAS) B', defaultCode: null, selector: '.stems-pads[data-deck="B"] .stem-btn[data-stem="bass"]' },
+  { id: 'deckB.stem.other', group: 'B', cat: 'Stems (VOC/DRM/BAS/INS)', label: 'Stem Instruments (INS) B', defaultCode: null, selector: '.stems-pads[data-deck="B"] .stem-btn[data-stem="other"]' },
 
   { id: 'deckB.loop.4', group: 'B', cat: 'Boucles', label: 'Auto-Loop 4 temps B', defaultCode: 'KeyY', selector: '.loop-beats-group[data-deck="B"] .loop-btn[data-beats="4"]' },
   { id: 'deckB.loop.in', group: 'B', cat: 'Boucles', label: 'Loop IN B', defaultCode: 'KeyU', selector: '#b-loop-in' },

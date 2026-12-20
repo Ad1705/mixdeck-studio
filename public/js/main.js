@@ -87,6 +87,7 @@ class MixDeckApp {
     this._bindAudiusModal();
     this._bindSetlistModal();
     this._bindAutoMix();
+    this._bindStemsAiModal();
 
     // Unlock Web Audio on first user gesture
     const unlock = () => {
@@ -260,6 +261,10 @@ class MixDeckApp {
       this._syncPitchUI(deckId);
       this._updateHotCuePadsUI(deckId, { skipSave: true });
       this._updateLoopButtonsUI(deckId);
+      this._updateStemsUI(deckId);
+
+      // Silently check if AI Stems are already cached on disk for this track -> auto-upgrade!
+      this._tryAutoLoadCachedAiStems(deckId, trackItem);
 
       titleEl.textContent = trackItem.title;
       artistEl.textContent = `${trackItem.artist} · ${trackItem.genre || 'Audio'}`;
@@ -511,6 +516,26 @@ class MixDeckApp {
       this.showToast(`Platine ${deckId} : Beatgrid recalée sur la tête de lecture`);
     });
 
+    // Hybrid Stems Pads (Click = Mute/Unmute, Right-Click or Shift+Click = Solo)
+    document.querySelectorAll(`.stems-pads[data-deck="${deckId}"] .stem-btn`).forEach((btn) => {
+      const stemName = btn.dataset.stem;
+      btn.addEventListener('click', (e) => {
+        if (e.shiftKey) deck.soloStem(stemName);
+        else deck.toggleStem(stemName);
+        this._updateStemsUI(deckId);
+      });
+      btn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        deck.soloStem(stemName);
+        this._updateStemsUI(deckId);
+      });
+    });
+
+    // AI Stems Trigger / Toggle button
+    document.getElementById(`${p}-stems-ai-btn`).addEventListener('click', () => {
+      this._handleStemsAiClick(deckId);
+    });
+
     // Auto-Loop buttons
     document.querySelectorAll(`.loop-beats-group[data-deck="${deckId}"] .loop-btn`).forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -618,6 +643,236 @@ class MixDeckApp {
     this._persistDeckCuesToLibrary(deckId);
     if (!opts.skipSave) {
       this._saveDeckStateToCueStore(deckId);
+    }
+  }
+
+  // ==================== HYBRID STEMS UI & AI SEPARATION ====================
+
+  _updateStemsUI(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const p = deckId.toLowerCase();
+    document.querySelectorAll(`.stems-pads[data-deck="${deckId}"] .stem-btn`).forEach((btn) => {
+      btn.classList.toggle('active', Boolean(deck.stemEnabled[btn.dataset.stem]));
+    });
+
+    const badge = document.getElementById(`${p}-stems-badge`);
+    const aiBtn = document.getElementById(`${p}-stems-ai-btn`);
+    if (deck.stemMode === 'ai' && deck.aiStems) {
+      badge.textContent = 'IA ✓';
+      badge.className = 'stems-mode-badge ai';
+      aiBtn.classList.add('active');
+      aiBtn.textContent = '✨ IA';
+    } else {
+      badge.textContent = 'DSP';
+      badge.className = 'stems-mode-badge dsp';
+      aiBtn.classList.remove('active');
+      if (!aiBtn.classList.contains('loading')) {
+        aiBtn.textContent = deck.aiStems ? '✨ IA' : '✨ IA';
+      }
+    }
+  }
+
+  _bindStemsAiModal() {
+    const modal = document.getElementById('stems-ai-modal');
+    const closeBtn = document.getElementById('btn-close-stems-ai');
+    const recheckBtn = document.getElementById('btn-recheck-stems-ai');
+
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    recheckBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/stems/status?refresh=1');
+        const st = await res.json();
+        if (st.available) {
+          modal.classList.add('hidden');
+          this.showToast(`✓ Demucs IA détecté (${st.device.toUpperCase()}) ! Cliquez sur ✨ IA sur une platine.`);
+        } else {
+          this.showToast('Demucs non encore détecté — exécutez la commande ci-dessus puis réessayez.');
+        }
+      } catch (_) {
+        this.showToast('Serveur local requis pour les Stems IA.');
+      }
+    });
+  }
+
+  async _tryAutoLoadCachedAiStems(deckId, trackItem) {
+    const key = this._getTrackStorageKey(trackItem);
+    if (!key) return;
+    try {
+      const res = await fetch(`/api/stems/cached?key=${encodeURIComponent(key)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.cached && data.stems) {
+        await this._downloadAndAttachAiStems(deckId, trackItem.id, data.stems, true);
+      }
+    } catch (_) {}
+  }
+
+  async _downloadAndAttachAiStems(deckId, expectedTrackId, stemsUrls, silent = false) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    if (!deck.trackMeta || deck.trackMeta.id !== expectedTrackId) return;
+
+    const names = ['vocals', 'drums', 'bass', 'other'];
+    const buffers = {};
+    for (const name of names) {
+      const res = await fetch(stemsUrls[name]);
+      if (!res.ok) throw new Error(`Stem ${name} introuvable`);
+      const arr = await res.arrayBuffer();
+      buffers[name] = await this.engine.ctx.decodeAudioData(arr);
+    }
+
+    // Re-check user didn't swap tracks while downloading
+    if (!deck.trackMeta || deck.trackMeta.id !== expectedTrackId) return;
+    deck.loadAiStems(buffers);
+    this._updateStemsUI(deckId);
+    if (!silent) {
+      this.showToast(`Platine ${deckId} : 4 Stems IA (Vocals / Drums / Bass / Inst) chargés !`);
+    }
+  }
+
+  _audioBufferToWavBlob(audioBuffer) {
+    const numCh = Math.min(2, audioBuffer.numberOfChannels);
+    const sr = audioBuffer.sampleRate;
+    const len = audioBuffer.length;
+    const bytesPerSample = 2;
+    const blockAlign = numCh * bytesPerSample;
+    const dataSize = len * blockAlign;
+    const buf = new ArrayBuffer(44 + dataSize);
+    const dv = new DataView(buf);
+
+    const writeStr = (off, str) => {
+      for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    dv.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, numCh, true);
+    dv.setUint32(24, sr, true);
+    dv.setUint32(28, sr * blockAlign, true);
+    dv.setUint16(32, blockAlign, true);
+    dv.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    dv.setUint32(40, dataSize, true);
+
+    const ch0 = audioBuffer.getChannelData(0);
+    const ch1 = numCh > 1 ? audioBuffer.getChannelData(1) : ch0;
+    let p = 44;
+    for (let i = 0; i < len; i++) {
+      const s0 = Math.max(-1, Math.min(1, ch0[i]));
+      dv.setInt16(p, s0 < 0 ? s0 * 0x8000 : s0 * 0x7fff, true);
+      p += 2;
+      if (numCh > 1) {
+        const s1 = Math.max(-1, Math.min(1, ch1[i]));
+        dv.setInt16(p, s1 < 0 ? s1 * 0x8000 : s1 * 0x7fff, true);
+        p += 2;
+      }
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  async _handleStemsAiClick(deckId) {
+    const deck = deckId === 'A' ? this.engine.deckA : this.engine.deckB;
+    const p = deckId.toLowerCase();
+    const aiBtn = document.getElementById(`${p}-stems-ai-btn`);
+
+    if (!deck.buffer || !deck.trackMeta) {
+      this.showToast(`Chargez d'abord une piste sur la Platine ${deckId}.`);
+      return;
+    }
+
+    // If AI stems are already loaded on this deck, toggle smoothly between AI and DSP!
+    if (deck.aiStems) {
+      const nextMode = deck.stemMode === 'ai' ? 'dsp' : 'ai';
+      deck.setStemMode(nextMode);
+      this._updateStemsUI(deckId);
+      this.showToast(`Platine ${deckId} : mode Stems ${nextMode === 'ai' ? 'IA (Demucs)' : 'DSP temps réel'}`);
+      return;
+    }
+
+    if (aiBtn.classList.contains('loading')) return;
+
+    // 1. Check Demucs availability & cache first
+    try {
+      const key = this._getTrackStorageKey(deck.trackMeta);
+      const cacheRes = await fetch(`/api/stems/cached?key=${encodeURIComponent(key)}`);
+      const cacheData = await cacheRes.json();
+      if (cacheData.cached && cacheData.stems) {
+        aiBtn.classList.add('loading');
+        aiBtn.textContent = '⏳ IA…';
+        await this._downloadAndAttachAiStems(deckId, deck.trackMeta.id, cacheData.stems);
+        aiBtn.classList.remove('loading');
+        this._updateStemsUI(deckId);
+        return;
+      }
+
+      const stRes = await fetch('/api/stems/status');
+      const st = await stRes.json();
+      if (!st.available) {
+        document.getElementById('stems-ai-modal').classList.remove('hidden');
+        return;
+      }
+
+      // 2. Upload WAV payload of current AudioBuffer to local Demucs worker
+      aiBtn.classList.add('loading');
+      aiBtn.textContent = '⏳ IA…';
+      const expectedTrackId = deck.trackMeta.id;
+      this.showToast(`Séparation Stems IA démarrée pour "${deck.trackMeta.title}" (${st.device.toUpperCase()})…`, 5000);
+
+      const wavBlob = this._audioBufferToWavBlob(deck.buffer);
+      const startRes = await fetch(`/api/stems/separate?key=${encodeURIComponent(key)}&ext=.wav`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/wav' },
+        body: wavBlob,
+      });
+      const job = await startRes.json();
+
+      if (job.status === 'ready' && job.stems) {
+        await this._downloadAndAttachAiStems(deckId, expectedTrackId, job.stems);
+        aiBtn.classList.remove('loading');
+        this._updateStemsUI(deckId);
+        return;
+      }
+      if (job.status === 'unavailable' || job.error) {
+        aiBtn.classList.remove('loading');
+        aiBtn.textContent = '✨ IA';
+        this.showToast(job.error || 'Demucs indisponible');
+        return;
+      }
+
+      // 3. Poll job status every 2 seconds until ready
+      const poll = async () => {
+        try {
+          const jr = await fetch(`/api/stems/job/${job.job_id}`);
+          const jd = await jr.json();
+          if (jd.status === 'ready' && jd.stems) {
+            await this._downloadAndAttachAiStems(deckId, expectedTrackId, jd.stems);
+            aiBtn.classList.remove('loading');
+            this._updateStemsUI(deckId);
+            return;
+          }
+          if (jd.status === 'error') {
+            aiBtn.classList.remove('loading');
+            aiBtn.textContent = '✨ IA';
+            this.showToast(`Erreur Stems IA : ${jd.error || 'échec Demucs'}`, 5000);
+            return;
+          }
+          setTimeout(poll, 2000);
+        } catch (_) {
+          aiBtn.classList.remove('loading');
+          aiBtn.textContent = '✨ IA';
+        }
+      };
+      setTimeout(poll, 2000);
+    } catch (err) {
+      aiBtn.classList.remove('loading');
+      aiBtn.textContent = '✨ IA';
+      document.getElementById('stems-ai-modal').classList.remove('hidden');
     }
   }
 
@@ -1652,6 +1907,11 @@ class MixDeckApp {
       } else if (sub.startsWith('jump.')) {
         const beats = parseFloat(sub.slice(5));
         if (!Number.isNaN(beats)) deck.beatJump(beats);
+      } else if (sub.startsWith('stem.')) {
+        const stemName = sub.slice(5);
+        if (e.shiftKey) deck.soloStem(stemName);
+        else deck.toggleStem(stemName);
+        this._updateStemsUI(deckId);
       } else if (sub === 'tap') {
         const bpm = deck.tapBpm();
         if (bpm) {

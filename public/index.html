@@ -183,6 +183,21 @@
           </div>
         </div>
 
+        <!-- Hybrid Stems Bar A (DSP Temps Réel + Stems IA Demucs) -->
+        <div class="stems-section" id="a-stems-bar">
+          <div class="stems-head-tag">
+            <span class="section-tag">STEMS</span>
+            <span class="stems-mode-badge dsp" id="a-stems-badge" title="Mode actif : DSP temps réel (instantané) ou IA (Demucs htdemucs)">DSP</span>
+          </div>
+          <div class="stems-pads" data-deck="A">
+            <button class="stem-btn active stem-vocals" data-stem="vocals" title="Voix (Vocals) — Clic : couper/activer · Clic droit : Solo Acapella">VOC</button>
+            <button class="stem-btn active stem-drums" data-stem="drums" title="Batterie (Drums) — Clic : couper/activer · Clic droit : Solo Drums">DRM</button>
+            <button class="stem-btn active stem-bass" data-stem="bass" title="Basse (Bass) — Clic : couper/activer · Clic droit : Solo Bass">BAS</button>
+            <button class="stem-btn active stem-other" data-stem="other" title="Instruments / Mélodie — Clic : couper/activer · Clic droit : Solo Inst">INS</button>
+          </div>
+          <button class="stem-ai-btn" id="a-stems-ai-btn" title="Séparer cette piste en 4 vrais Stems IA haute qualité (Demucs)">✨ IA</button>
+        </div>
+
         <!-- 8 Hot Cue Pads -->
         <div class="hotcues-section">
           <div class="hotcues-header">
@@ -471,6 +486,21 @@
           </div>
         </div>
 
+        <!-- Hybrid Stems Bar B (DSP Temps Réel + Stems IA Demucs) -->
+        <div class="stems-section" id="b-stems-bar">
+          <div class="stems-head-tag">
+            <span class="section-tag">STEMS</span>
+            <span class="stems-mode-badge dsp" id="b-stems-badge" title="Mode actif : DSP temps réel (instantané) ou IA (Demucs htdemucs)">DSP</span>
+          </div>
+          <div class="stems-pads" data-deck="B">
+            <button class="stem-btn active stem-vocals" data-stem="vocals" title="Voix (Vocals) — Clic : couper/activer · Clic droit : Solo Acapella">VOC</button>
+            <button class="stem-btn active stem-drums" data-stem="drums" title="Batterie (Drums) — Clic : couper/activer · Clic droit : Solo Drums">DRM</button>
+            <button class="stem-btn active stem-bass" data-stem="bass" title="Basse (Bass) — Clic : couper/activer · Clic droit : Solo Bass">BAS</button>
+            <button class="stem-btn active stem-other" data-stem="other" title="Instruments / Mélodie — Clic : couper/activer · Clic droit : Solo Inst">INS</button>
+          </div>
+          <button class="stem-ai-btn" id="b-stems-ai-btn" title="Séparer cette piste en 4 vrais Stems IA haute qualité (Demucs)">✨ IA</button>
+        </div>
+
         <!-- 8 Hot Cue Pads -->
         <div class="hotcues-section">
           <div class="hotcues-header">
@@ -540,6 +570,44 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast" aria-live="polite"></div>
+
+    <!-- ==================== STEMS IA (DEMUCS) INFO MODAL ==================== -->
+    <div id="stems-ai-modal" class="modal-backdrop hidden">
+      <div class="modal-card usb-modal-card">
+        <div class="modal-header">
+          <h2>✨ Stems IA Haute Qualité (Demucs htdemucs)</h2>
+          <button id="btn-close-stems-ai" class="modal-close">✕</button>
+        </div>
+        <div class="modal-body usb-modal-body">
+          <div class="usb-panel">
+            <h3>Mode DSP Temps Réel déjà actif</h3>
+            <p class="usb-desc">
+              Les 4 boutons <strong>VOC / DRM / BAS / INS</strong> fonctionnent déjà immédiatement en mode <strong>DSP temps réel</strong>
+              (clic gauche = couper/activer, clic droit = <strong>Solo Acapella / Drums / Bass / Inst</strong>).
+            </p>
+          </div>
+          <div class="usb-panel">
+            <h3>Activer les vrais Stems IA en local (optionnel)</h3>
+            <p class="usb-desc">
+              Pour une séparation neuronale de qualité studio (niveau Serato / Rekordbox) avec mise en cache automatique,
+              installez <strong>Demucs</strong> une seule fois dans le dossier de MixDeck Studio :
+            </p>
+            <div class="stems-cmd-block">
+              <div class="stems-cmd-label">Linux / macOS :</div>
+              <code class="stems-cmd mono" id="stems-cmd-unix">python3 -m venv .venv-stems &amp;&amp; .venv-stems/bin/pip install demucs</code>
+              <div class="stems-cmd-label">Windows (CMD / PowerShell) :</div>
+              <code class="stems-cmd mono" id="stems-cmd-win">py -3 -m venv .venv-stems &amp;&amp; .venv-stems\Scripts\pip install demucs</code>
+            </div>
+            <p class="usb-desc">
+              Une fois installé, cliquez sur <strong>Vérifier</strong> ou sur <strong>✨ IA</strong> : MixDeck Studio détectera automatiquement Demucs (et votre GPU CUDA s'il est présent).
+            </p>
+            <div class="usb-xml-actions">
+              <button id="btn-recheck-stems-ai" class="import-btn">↻ Vérifier si Demucs est installé</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== SETLIST / SESSION HISTORY MODAL ==================== -->
     <div id="setlist-modal" class="modal-backdrop hidden">
