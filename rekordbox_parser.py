@@ -14,6 +14,7 @@ rekordbox_parser.py — Parseur complet Rekordbox (zéro dépendance Python 3) :
 import os
 import sqlite3
 import struct
+import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -48,55 +49,77 @@ def _rgb_to_hex(r: int, g: int, b: int) -> Optional[str]:
 
 
 # ==============================================================================
-# 1. DÉTECTION DES CLÉS USB MONTÉES (LINUX)
+# 1. DÉTECTION DES CLÉS USB MONTÉES (LINUX, WINDOWS & MACOS)
 # ==============================================================================
 
 def detect_usb_mounts() -> List[Dict[str, Any]]:
     """
-    Scanne les points de montage USB standard sous Linux (/media/$USER, /run/media/$USER, /mnt)
-    et identifie la présence d'une bibliothèque Rekordbox (Device Library / Plus / XML).
+    Scanne les clés USB montées sur Linux (/media, /run/media, /mnt),
+    Windows (lecteurs amovibles D:\\..Z:\\) et macOS (/Volumes),
+    et identifie la présence d'une bibliothèque Rekordbox.
     """
     candidates: List[Path] = []
-    user = os.environ.get("USER") or os.environ.get("LOGNAME") or ""
-
-    search_roots = [
-        Path("/media") / user if user else None,
-        Path("/run/media") / user if user else None,
-        Path("/media"),
-        Path("/mnt"),
-    ]
-
     seen = set()
-    for root in search_roots:
-        if not root or not root.exists() or not root.is_dir():
-            continue
+
+    if os.name == "nt":
+        # Windows: scan D:\ through Z:\ for removable USB drives or drives containing PIONEER/
         try:
-            for entry in sorted(root.iterdir()):
-                if not entry.is_dir():
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+                root_str = f"{letter}:\\"
+                if not os.path.exists(root_str):
                     continue
-                # Avoid listing /media/$USER itself as a USB drive
-                if root == Path("/media") and entry.name == user:
-                    continue
-                resolved = str(entry.resolve())
-                if resolved in seen:
-                    continue
-                # Skip unreadable or empty non-mount system dirs
-                try:
-                    has_contents = any(entry.iterdir())
-                except PermissionError:
-                    continue
-                if not has_contents:
-                    continue
-                seen.add(resolved)
-                candidates.append(entry)
-        except PermissionError:
-            continue
+                drive_type = kernel32.GetDriveTypeW(root_str)
+                p = Path(root_str)
+                # 2 = DRIVE_REMOVABLE (USB stick / SD card); also include fixed external SSD if PIONEER/ exists
+                if drive_type == 2 or _find_case_insensitive(p, "PIONEER"):
+                    candidates.append(p)
+        except Exception:
+            pass
+    elif sys.platform == "darwin":
+        volumes = Path("/Volumes")
+        if volumes.is_dir():
+            for entry in sorted(volumes.iterdir()):
+                if entry.is_dir() and entry.name != "Macintosh HD":
+                    candidates.append(entry)
+    else:
+        user = os.environ.get("USER") or os.environ.get("LOGNAME") or ""
+        search_roots = [
+            Path("/media") / user if user else None,
+            Path("/run/media") / user if user else None,
+            Path("/media"),
+            Path("/mnt"),
+        ]
+        for root in search_roots:
+            if not root or not root.exists() or not root.is_dir():
+                continue
+            try:
+                for entry in sorted(root.iterdir()):
+                    if not entry.is_dir():
+                        continue
+                    if root == Path("/media") and entry.name == user:
+                        continue
+                    resolved = str(entry.resolve())
+                    if resolved in seen:
+                        continue
+                    try:
+                        has_contents = any(entry.iterdir())
+                    except PermissionError:
+                        continue
+                    if not has_contents:
+                        continue
+                    seen.add(resolved)
+                    candidates.append(entry)
+            except PermissionError:
+                continue
 
     mounts = []
     for path in candidates:
         info = inspect_drive_type(path)
+        label = path.name or str(path).rstrip("\\")
         mounts.append({
-            "name": path.name,
+            "name": label,
             "path": str(path),
             **info,
         })
