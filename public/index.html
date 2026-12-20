@@ -16,7 +16,15 @@
       <div class="brand">
         <span class="brand-dot"></span>
         <span class="brand-name">MIXDECK <span class="brand-accent">STUDIO</span></span>
-        <span class="brand-sub">SIMULATEUR DJ 2 PLATINES</span>
+        <div class="model-switcher" title="Changer le modèle de platine (de Minimaliste à Pro Studio, sans couper la musique)">
+          <label for="deck-model-select" class="model-label">MODÈLE</label>
+          <select id="deck-model-select" class="model-select">
+            <option value="minimal">🌱 Minimaliste (Essentiel)</option>
+            <option value="club" selected>🎧 Club (DDJ-400)</option>
+            <option value="performance">🔥 Performance (Stems)</option>
+            <option value="pro">⚡ Pro Studio (Complet)</option>
+          </select>
+        </div>
       </div>
 
       <!-- Beatmatch Phase Alignment Assistant -->
@@ -77,7 +85,7 @@
               <span class="readout-val mono" id="a-time">00:00.0</span>
               <span class="readout-sub mono" id="a-remain">-00:00</span>
             </div>
-            <div class="readout-box">
+            <div class="readout-box readout-measure-box">
               <span class="readout-label">MESURE</span>
               <span class="readout-val mono" id="a-barbeat">1.1</span>
               <span class="readout-sub mono" id="a-key">—</span>
@@ -254,7 +262,7 @@
           <!-- Channel A Strip -->
           <div class="channel-strip ch-a">
             <div class="ch-label accent-a">CH A</div>
-            <div id="knob-a-trim"></div>
+            <div class="trim-wrap" id="knob-a-trim"></div>
 
             <div class="eq-row">
               <div id="knob-a-high"></div>
@@ -295,8 +303,10 @@
 
             <div class="phones-block">
               <span class="section-tag">CASQUE</span>
-              <div id="knob-cue-mix"></div>
-              <div id="knob-cue-vol"></div>
+              <div class="phones-knobs">
+                <div id="knob-cue-mix"></div>
+                <div id="knob-cue-vol"></div>
+              </div>
               <button id="btn-split-mono" class="split-btn" title="Split Mono : Master à gauche, Pré-écoute Cue à droite (pour câble splitter DJ)">SPLIT</button>
             </div>
           </div>
@@ -304,7 +314,7 @@
           <!-- Channel B Strip -->
           <div class="channel-strip ch-b">
             <div class="ch-label accent-b">CH B</div>
-            <div id="knob-b-trim"></div>
+            <div class="trim-wrap" id="knob-b-trim"></div>
 
             <div class="eq-row">
               <button class="kill-btn" data-deck="B" data-band="high" title="Couper les Aigus (Kill)">K</button>
@@ -380,7 +390,7 @@
               <span class="readout-val mono" id="b-time">00:00.0</span>
               <span class="readout-sub mono" id="b-remain">-00:00</span>
             </div>
-            <div class="readout-box">
+            <div class="readout-box readout-measure-box">
               <span class="readout-label">MESURE</span>
               <span class="readout-val mono" id="b-barbeat">1.1</span>
               <span class="readout-sub mono" id="b-key">—</span>

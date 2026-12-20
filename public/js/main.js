@@ -85,6 +85,7 @@ class MixDeckApp {
     // Bind Mixer, FX, Sampler, Topbar, Modals, Drag & Drop, Keyboard
     this._bindMixer();
     this._bindTopbarAndModals();
+    this._bindDeckModelSwitcher();
     this._bindDragAndDrop();
     this._bindKeyboard();
 
@@ -1123,6 +1124,51 @@ class MixDeckApp {
     document.getElementById('btn-close-help').addEventListener('click', () => modal.classList.add('hidden'));
     modal.addEventListener('click', (e) => {
       if (e.target === modal) modal.classList.add('hidden');
+    });
+  }
+
+  // ==================== DECK MODEL SWITCHER (MINIMAL -> PRO) ====================
+
+  _bindDeckModelSwitcher() {
+    const appEl = document.getElementById('app');
+    const selectEl = document.getElementById('deck-model-select');
+    if (!appEl || !selectEl) return;
+
+    const MODEL_INFO = {
+      minimal: 'Modèle Minimaliste : platines épurées (Play, Cue, Sync, Pitch, EQ 3 bandes, Crossfader)',
+      club: 'Modèle Club (DDJ-400) : 4 Hot Cues, Auto-Loop, Filtre, EQ Kill & Beat FX',
+      performance: 'Modèle Performance : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
+      pro: 'Modèle Pro Studio : 100 % des contrôles débloqués (CDJ-3000 + DJM-900NXS2)',
+    };
+
+    const applyModel = (model, silent = false) => {
+      const valid = MODEL_INFO[model] ? model : 'club';
+      appEl.dataset.deckModel = valid;
+      selectEl.value = valid;
+      try {
+        localStorage.setItem('mixdeck_deck_model_v1', valid);
+      } catch (_) {}
+
+      // Trigger smooth canvas resize on next frame for bigger/smaller jog wheels & waveforms
+      requestAnimationFrame(() => {
+        this.jogA._resize();
+        this.jogB._resize();
+        this.waveforms._lastStateSig = '';
+      });
+
+      if (!silent) {
+        this.showToast(MODEL_INFO[valid]);
+      }
+    };
+
+    let saved = 'club';
+    try {
+      saved = localStorage.getItem('mixdeck_deck_model_v1') || 'club';
+    } catch (_) {}
+    applyModel(saved, true);
+
+    selectEl.addEventListener('change', () => {
+      applyModel(selectEl.value, false);
     });
   }
 

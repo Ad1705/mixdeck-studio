@@ -36,6 +36,11 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
 
 ## Fonctionnalités principales
 
+- **4 Modèles de Platines (changement en 1 clic sans couper la musique)** :
+  - **🌱 Minimaliste** : interface épurée avec grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes et Crossfader.
+  - **🎧 Club (DDJ-400)** *(par défaut)* : l'essentiel pour mixer en soirée (4 Hot Cues, Auto-Loop, Filtre, EQ Kill, Beat FX).
+  - **🔥 Performance (Stems)** : ajoute les 8 Hot Cues, Stems Hybrides, Beat Jump, Slip Mode et Sampler.
+  - **⚡ Pro Studio (Complet)** : 100 % des contrôles (Beatgrid Shift, Vinyl Brake, Split Mono, Crossfader Reverse…).
 - **2 Platines indépendantes (A & B)** :
   - **Plateaux Jog Wheel interactifs** : zone centrale vinyle pour le *Scratch* (avant & arrière) et le calage, bordure métallique pour le *Pitch Bend* temporaire, mode `VINYL` / `CDJ`, effet frein vinyle (`BRAKE`) et lecture inversée (`REV` / Censor).
   - **Formes d'onde parallèles 3 bandes (RGB)** synchronisées en temps réel avec grille rythmique (*Beatgrid*), zoom, et vue d'ensemble cliquable (*Needle Drop*).

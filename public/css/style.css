@@ -113,6 +113,40 @@ html, body {
   padding-left: 8px;
 }
 
+.model-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.model-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: var(--text-muted);
+}
+
+.model-select {
+  background: #141a2a;
+  color: var(--text-primary);
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.model-select:hover, .model-select:focus {
+  border-color: var(--accent-a);
+  background: #1b2338;
+}
+
 /* Phase Meter */
 .phase-assistant {
   display: flex;
@@ -1325,6 +1359,13 @@ html, body {
   width: 100%;
 }
 
+.phones-knobs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
 .split-btn {
   width: 90%;
   padding: 4px;
@@ -2186,6 +2227,121 @@ body.show-key-badges .key-hint-badge {
   .keys-rows-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================================
+   DECK MODELS / PRESETS (Minimaliste -> Club -> Performance -> Pro Studio)
+   ============================================================================ */
+
+/* --- 1. MINIMALISTE (Essentiel, spacieux, zéro surcharge) --- */
+.dj-app[data-deck-model="minimal"] .console-grid {
+  grid-template-columns: minmax(0, 1fr) 280px minmax(0, 1fr);
+}
+
+.dj-app[data-deck-model="minimal"] .jog-container,
+.dj-app[data-deck-model="minimal"] .jog-canvas {
+  width: 232px;
+  height: 232px;
+}
+
+.dj-app[data-deck-model="minimal"] .deck-mode-strip,
+.dj-app[data-deck-model="minimal"] .loop-section,
+.dj-app[data-deck-model="minimal"] .jump-section,
+.dj-app[data-deck-model="minimal"] .stems-section,
+.dj-app[data-deck-model="minimal"] .hotcues-section,
+.dj-app[data-deck-model="minimal"] .pitch-top-btns,
+.dj-app[data-deck-model="minimal"] .nudge-btns,
+.dj-app[data-deck-model="minimal"] .readout-measure-box,
+.dj-app[data-deck-model="minimal"] .fx-rack,
+.dj-app[data-deck-model="minimal"] .sampler-bar,
+.dj-app[data-deck-model="minimal"] .trim-wrap,
+.dj-app[data-deck-model="minimal"] .kill-btn,
+.dj-app[data-deck-model="minimal"] .filter-wrap,
+.dj-app[data-deck-model="minimal"] .phones-block,
+.dj-app[data-deck-model="minimal"] .xf-curves {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="minimal"] .deck {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.dj-app[data-deck-model="minimal"] .transport-btn {
+  height: 48px;
+  font-size: 13px;
+}
+
+.dj-app[data-deck-model="minimal"] .mixer-channels {
+  grid-template-columns: 1fr 64px 1fr;
+}
+
+/* --- 2. CLUB / SOIRÉE (Équilibré type DDJ-400 / FLX4 : 4 Hot Cues, Auto-Loop, Filter, FX) --- */
+.dj-app[data-deck-model="club"] .jump-section,
+.dj-app[data-deck-model="club"] .stems-section,
+.dj-app[data-deck-model="club"] .sampler-bar,
+.dj-app[data-deck-model="club"] .loop-manual-group #a-loop-in,
+.dj-app[data-deck-model="club"] .loop-manual-group #a-loop-out,
+.dj-app[data-deck-model="club"] .loop-manual-group #b-loop-in,
+.dj-app[data-deck-model="club"] .loop-manual-group #b-loop-out,
+.dj-app[data-deck-model="club"] .loop-beats-group [data-beats="0.25"],
+.dj-app[data-deck-model="club"] .loop-beats-group [data-beats="0.5"],
+.dj-app[data-deck-model="club"] #a-brake-btn,
+.dj-app[data-deck-model="club"] #b-brake-btn,
+.dj-app[data-deck-model="club"] #a-rev-btn,
+.dj-app[data-deck-model="club"] #b-rev-btn,
+.dj-app[data-deck-model="club"] #a-slip-btn,
+.dj-app[data-deck-model="club"] #b-slip-btn,
+.dj-app[data-deck-model="club"] #a-bpm-half,
+.dj-app[data-deck-model="club"] #a-bpm-double,
+.dj-app[data-deck-model="club"] #b-bpm-half,
+.dj-app[data-deck-model="club"] #b-bpm-double,
+.dj-app[data-deck-model="club"] #btn-split-mono,
+.dj-app[data-deck-model="club"] #xf-reverse,
+.dj-app[data-deck-model="club"] .hotcue-pad[data-index="4"],
+.dj-app[data-deck-model="club"] .hotcue-pad[data-index="5"],
+.dj-app[data-deck-model="club"] .hotcue-pad[data-index="6"],
+.dj-app[data-deck-model="club"] .hotcue-pad[data-index="7"] {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="club"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.dj-app[data-deck-model="club"] .hotcue-pad {
+  height: 40px;
+}
+
+.dj-app[data-deck-model="club"] .jog-container,
+.dj-app[data-deck-model="club"] .jog-canvas {
+  width: 214px;
+  height: 214px;
+}
+
+/* --- 3. PERFORMANCE (Stems, 8 Hot Cues, Beat Jump, Slip, Sampler — sans encombrement Grid/Brake) --- */
+.dj-app[data-deck-model="performance"] .grid-shift-group,
+.dj-app[data-deck-model="performance"] #a-brake-btn,
+.dj-app[data-deck-model="performance"] #b-brake-btn,
+.dj-app[data-deck-model="performance"] #xf-reverse {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="performance"] .deck-a {
+  border-top-color: #00e5ff;
+  box-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.2);
+}
+
+.dj-app[data-deck-model="performance"] .deck-b {
+  border-top-color: #cc0fe0;
+  box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.25);
+}
+
+/* --- 4. PRO STUDIO (CDJ-3000 + DJM-900NXS2 : 100 % des contrôles affichés) --- */
+.dj-app[data-deck-model="pro"] .model-select {
+  border-color: var(--amber);
+  color: #ffd54f;
 }
 
 .track-name { font-weight: 700; color: var(--text-primary); }
