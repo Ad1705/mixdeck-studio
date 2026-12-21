@@ -67,6 +67,14 @@ def _run_gtk_webkit(url: str, debug: bool = False) -> bool:
     GLib.set_prgname("MixDeckStudio")
     GLib.set_application_name("MixDeck Studio")
 
+    # Force dark GTK3 theme so native <select> popups & file dialogs are always readable
+    gtk_settings = Gtk.Settings.get_default()
+    if gtk_settings is not None:
+        try:
+            gtk_settings.set_property("gtk-application-prefer-dark-theme", True)
+        except Exception:
+            pass
+
     # Persistent WebView storage (localStorage, Hot Cues, 18 Options, Tags, Academy)
     storage_root = _get_app_storage_dir()
     cache_dir = storage_root.parent / "webview-cache"

@@ -3,6 +3,7 @@
    ============================================================================ */
 
 :root {
+  color-scheme: dark;
   --bg-main: #07090e;
   --bg-panel: #10141f;
   --bg-panel-alt: #141927;
@@ -48,6 +49,36 @@ html, body {
   font-family: var(--font-ui);
   font-size: 12px;
   overflow-x: hidden;
+}
+
+/* High-contrast dark native dropdown menus (GTK3/WebKit2GTK, WebView2, Chrome, Firefox) */
+select {
+  color-scheme: dark;
+  background-color: #141a2a;
+  color: #f1f5f9;
+}
+
+select option {
+  background-color: #141a2a;
+  color: #f1f5f9;
+  font-weight: 600;
+}
+
+select optgroup {
+  background-color: #0d121d;
+  color: #00e5ff;
+  font-weight: 800;
+}
+
+select option:checked {
+  background-color: #1e3a5f;
+  color: #ffffff;
+}
+
+select option:hover,
+select option:focus {
+  background-color: #00b8d4;
+  color: #07090e;
 }
 
 .mono {
