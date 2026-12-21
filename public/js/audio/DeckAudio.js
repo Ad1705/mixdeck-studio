@@ -46,8 +46,7 @@ export class DeckAudio {
     this.pitchRange = 8;       // 8, 16, or 50 (%)
     this.nudgeOffset = 0;      // temporary pitch bend (-0.08..+0.08)
     this.scratching = false;
-    this.scratchVelocity = 0;
-    this._updateKeyLockParams();  // signed playback rate during scratch
+    this.scratchVelocity = 0; // signed playback rate during scratch
     this.wasPlayingBeforeScratch = false;
     this.vinylBrake = false;   // optional smooth stop
 

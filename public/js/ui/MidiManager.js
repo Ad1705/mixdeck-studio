@@ -863,8 +863,11 @@ export class MidiManager {
       } else if (count === 0) {
         this._devicesList.innerHTML = '<span class="midi-device-empty">Aucun contrôleur USB-MIDI détecté pour l\'instant. Branchez votre Pioneer DDJ-200 / DDJ-FLX4 / DDJ-400 / Hercules / Numark en USB : la détection est automatique !</span>';
       } else {
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        }[c]));
         this._devicesList.innerHTML = this.connectedInputs.map((inp) => `
-          <span class="midi-device-pill">🎹 ${inp.name || 'Contrôleur MIDI'}${inp.manufacturer ? ` (${inp.manufacturer})` : ''}</span>
+          <span class="midi-device-pill">🎹 ${esc(inp.name || 'Contrôleur MIDI')}${inp.manufacturer ? ` (${esc(inp.manufacturer)})` : ''}</span>
         `).join('');
       }
     }

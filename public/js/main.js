@@ -324,6 +324,12 @@ class MixDeckApp {
     };
   }
 
+  _escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
   _setText(el, val) {
     if (!el || el._lastText === val) return;
     el._lastText = val;
@@ -505,7 +511,12 @@ class MixDeckApp {
         }
         if (id3Meta.bpm && !hints.knownBpm) hints.knownBpm = id3Meta.bpm;
         if (id3Meta.key && (!trackItem.key || trackItem.key === '—')) trackItem.key = id3Meta.key;
-        if (id3Meta.artworkUrl) trackItem.artworkUrl = id3Meta.artworkUrl;
+        if (id3Meta.artworkUrl) {
+          if (trackItem.artworkUrl && trackItem.artworkUrl.startsWith('blob:') && trackItem.artworkUrl !== id3Meta.artworkUrl) {
+            try { URL.revokeObjectURL(trackItem.artworkUrl); } catch (_) {}
+          }
+          trackItem.artworkUrl = id3Meta.artworkUrl;
+        }
       }
 
       hints.detectKey = wantId3AndKey;
@@ -2046,8 +2057,8 @@ class MixDeckApp {
           };
           card.innerHTML = `
             <div class="usb-drive-info">
-              <div class="usb-drive-title">💾 ${d.name} ${rbMap[d.rekordbox_type] || ''}</div>
-              <div class="usb-drive-path mono">${d.path}</div>
+              <div class="usb-drive-title">💾 ${this._escapeHtml(d.name)} ${rbMap[d.rekordbox_type] || ''}</div>
+              <div class="usb-drive-path mono">${this._escapeHtml(d.path)}</div>
             </div>
             <button class="import-btn usb-load-btn">Charger cette clé</button>
           `;
@@ -2055,7 +2066,7 @@ class MixDeckApp {
           drivesList.appendChild(card);
         }
       } catch (err) {
-        drivesList.innerHTML = `<div class="usb-empty">Impossible d'interroger le serveur local (${err.message}).</div>`;
+        drivesList.innerHTML = `<div class="usb-empty">Impossible d'interroger le serveur local (${this._escapeHtml(err.message)}).</div>`;
       }
     };
 
@@ -2204,8 +2215,8 @@ class MixDeckApp {
 
         row.innerHTML = `
           <div class="sc-result-info">
-            <div class="sc-result-title">${tr.title.replace(/</g, '&lt;')} ${previewTag}</div>
-            <div class="sc-result-meta">${tr.artist.replace(/</g, '&lt;')} · ${tr.genre.replace(/</g, '&lt;')} · <span class="mono">${bpmTxt}</span> · <span class="mono">${durTxt}</span></div>
+            <div class="sc-result-title">${this._escapeHtml(tr.title)} ${previewTag}</div>
+            <div class="sc-result-meta">${this._escapeHtml(tr.artist)} · ${this._escapeHtml(tr.genre)} · <span class="mono">${bpmTxt}</span> · <span class="mono">${durTxt}</span></div>
           </div>
           <div class="sc-result-actions">
             <button class="btn-load-deck deck-a" data-deck="A">Platine A</button>
@@ -2280,8 +2291,9 @@ class MixDeckApp {
     });
 
     window.addEventListener('message', (e) => {
+      if (e.origin !== window.location.origin) return;
       if (e.data && e.data.type === 'mixdeck-soundcloud-oauth') {
-        setBanner(e.data.message || (e.data.ok ? 'Connecté à SoundCloud !' : 'Erreur OAuth'), !e.data.ok);
+        setBanner(String(e.data.message || (e.data.ok ? 'Connecté à SoundCloud !' : 'Erreur OAuth')), !e.data.ok);
         refreshStatus();
       }
     });
@@ -2388,9 +2400,9 @@ class MixDeckApp {
         row.className = 'sc-result-row';
         const durTxt = tr.duration ? this._formatMinSec(tr.duration) : '--:--';
         const bpmTxt = tr.bpm ? `${Number(tr.bpm).toFixed(0)} BPM` : 'BPM auto';
-        const safeTitle = String(tr.title || '').replace(/</g, '&lt;');
-        const safeArtist = String(tr.artist || '').replace(/</g, '&lt;');
-        const safeGenre = String(tr.genre || 'Electronic').replace(/</g, '&lt;');
+        const safeTitle = this._escapeHtml(tr.title || '');
+        const safeArtist = this._escapeHtml(tr.artist || '');
+        const safeGenre = this._escapeHtml(tr.genre || 'Electronic');
 
         row.innerHTML = `
           <div class="sc-result-info">
@@ -2565,10 +2577,10 @@ class MixDeckApp {
         <div class="sc-result-info">
           <div class="sc-result-title">
             <span class="mono" style="color:var(--text-muted)">#${String(i + 1).padStart(2, '0')}</span>
-            <span class="src-badge ${item.deck === 'A' ? 'usb' : 'rb'}">${item.deck}</span>
-            ${String(item.title).replace(/</g, '&lt;')}
+            <span class="src-badge ${item.deck === 'A' ? 'usb' : 'rb'}">${this._escapeHtml(item.deck)}</span>
+            ${this._escapeHtml(item.title)}
           </div>
-          <div class="sc-result-meta">${String(item.artist).replace(/</g, '&lt;')} · <span class="mono">${item.bpm} BPM</span> · <span class="mono">${item.key}</span> · <span class="mono">${item.time}</span></div>
+          <div class="sc-result-meta">${this._escapeHtml(item.artist)} · <span class="mono">${this._escapeHtml(item.bpm)} BPM</span> · <span class="mono">${this._escapeHtml(item.key)}</span> · <span class="mono">${this._escapeHtml(item.time)}</span></div>
         </div>
       `;
       list.appendChild(row);

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from aiff_converter import aiff_bytes_to_wav_bytes
-from rekordbox_parser import DEFAULT_HOTCUE_COLORS, generate_rekordbox_xml
+from rekordbox_parser import AUDIO_EXTENSIONS, DEFAULT_HOTCUE_COLORS, generate_rekordbox_xml
 
 
 # ==============================================================================
@@ -69,9 +69,12 @@ def wav_bytes_to_aiff_bytes(wav_data: bytes) -> bytes:
             audio_fmt, channels, sample_rate, _br, _ba, bits = struct.unpack("<HHIIHH", wav_data[cstart : cstart + 16])
         elif cid == b"data":
             pcm_data = wav_data[cstart:cend]
-        pos = cstart + csize + (csize & 1)
+        next_pos = cstart + csize + (csize & 1)
+        if next_pos <= pos:
+            break
+        pos = next_pos
 
-    if pcm_data is None or audio_fmt != 1 or bits not in (16, 24):
+    if pcm_data is None or audio_fmt != 1 or bits not in (16, 24) or channels <= 0 or channels > 8 or sample_rate <= 0:
         raise ValueError("Seul le WAV PCM 16 ou 24 bits est convertible en AIFF")
 
     bps = bits // 8
@@ -587,9 +590,11 @@ def build_hardware_export_files(
     for idx, (meta, raw_bytes, orig_ext) in enumerate(tracks_with_audio, start=1):
         t = dict(meta)
         base_name = sanitize_fat32_name(t.get("title") or f"Track_{idx}")
-        ext = (orig_ext or ".wav").lower()
+        ext = (orig_ext or ".wav").lower().strip()
         if not ext.startswith("."):
             ext = "." + ext
+        if ext not in AUDIO_EXTENSIONS:
+            ext = ".wav"
 
         final_bytes = raw_bytes
         final_ext = ext

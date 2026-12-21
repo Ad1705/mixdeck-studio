@@ -415,17 +415,41 @@ export class FeatureManager {
 
   async importProfileJson(file) {
     try {
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error('Fichier de profil trop volumineux (> 5 Mo)');
+      }
       const txt = await file.text();
       const parsed = JSON.parse(txt);
       if (!parsed || parsed.app !== 'MixDeck Studio' || !parsed.storage || typeof parsed.storage !== 'object') {
         throw new Error('Fichier de profil MixDeck Studio invalide');
       }
+      const ALLOWED_KEYS = new Set([
+        'mixdeck_deck_model_v1',
+        'mixdeck_features_v1',
+        'mixdeck_keybindings_azerty_v1',
+        'mixdeck_show_keybadges_v1',
+        'mixdeck_midi_config_v1',
+        'mixdeck_cue_store_v1',
+        'mixdeck_track_meta_v1',
+        'mixdeck_academy_progress_v1',
+      ]);
+      const JSON_KEYS = new Set([
+        'mixdeck_features_v1',
+        'mixdeck_keybindings_azerty_v1',
+        'mixdeck_midi_config_v1',
+        'mixdeck_cue_store_v1',
+        'mixdeck_track_meta_v1',
+        'mixdeck_academy_progress_v1',
+      ]);
       let count = 0;
       for (const [k, v] of Object.entries(parsed.storage)) {
-        if (k.startsWith('mixdeck_') && typeof v === 'string') {
-          localStorage.setItem(k, v);
-          count++;
+        if (!ALLOWED_KEYS.has(k) || typeof v !== 'string' || v.length > 2 * 1024 * 1024) continue;
+        if (JSON_KEYS.has(k)) {
+          // Validate JSON syntax before persisting so corrupt profiles cannot break the app
+          JSON.parse(v);
         }
+        localStorage.setItem(k, v);
+        count++;
       }
       // Reload live managers cleanly
       this._load();

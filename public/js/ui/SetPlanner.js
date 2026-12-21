@@ -118,6 +118,12 @@ export class SetPlanner {
     this.app.showToast('✨ Set optimisé : courbe d\'énergie progressive + transitions harmoniques Camelot !');
   }
 
+  _escape(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
   render() {
     if (!this._listEl || !this._canvas) return;
     const resolved = this.items
@@ -171,12 +177,12 @@ export class SetPlanner {
         <div class="sc-result-info">
           <div class="sc-result-title">
             <span class="mono accent-a">#${i + 1}</span>
-            <span>${t.title}</span>
-            <span class="track-artist">${t.artist}</span>
+            <span>${this._escape(t.title)}</span>
+            <span class="track-artist">${this._escape(t.artist)}</span>
             ${linkHtml}
           </div>
           <div class="sc-result-meta mono">
-            ${t.bpm ? Number(t.bpm).toFixed(1) : 'Auto'} BPM · ${CamelotHelper.formatDisplay(t.key || '—')} · Énergie ${entry.energy}/10
+            ${t.bpm ? Number(t.bpm).toFixed(1) : 'Auto'} BPM · ${this._escape(CamelotHelper.formatDisplay(t.key || '—'))} · Énergie ${entry.energy}/10
           </div>
         </div>
         <div class="sc-result-actions">

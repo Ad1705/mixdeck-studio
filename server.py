@@ -12,6 +12,7 @@ Serveur local léger (zéro dépendance) pour MixDeck Studio — Simulateur de P
 import base64
 from collections import OrderedDict
 import hashlib
+import html as html_lib
 import http.server
 import json
 import mimetypes
@@ -68,9 +69,13 @@ _SERVER_START_TIME = time.time()
 
 def _client_ping(tab_id: str) -> None:
     global _HAD_ANY_CLIENT, _EMPTY_SINCE
-    if not tab_id:
+    if not tab_id or len(tab_id) > 128:
         return
     with _CLIENTS_LOCK:
+        if len(_ACTIVE_CLIENTS) >= 256 and tab_id not in _ACTIVE_CLIENTS:
+            # Drop oldest client entry to keep memory strictly bounded
+            oldest = min(_ACTIVE_CLIENTS, key=_ACTIVE_CLIENTS.get)
+            _ACTIVE_CLIENTS.pop(oldest, None)
         _ACTIVE_CLIENTS[tab_id] = time.time()
         _HAD_ANY_CLIENT = True
         _EMPTY_SINCE = None
@@ -169,9 +174,38 @@ mimetypes.add_type("audio/mp4", ".m4a")
 mimetypes.add_type("audio/aiff", ".aiff")
 mimetypes.add_type("audio/aiff", ".aif")
 
-# Safe server-side registry mapping opaque tokens -> approved absolute audio file paths
+# Safe server-side registry mapping opaque tokens -> approved absolute audio file paths (bounded LRU)
 _REGISTRY_LOCK = threading.Lock()
-_FILE_REGISTRY: Dict[str, Path] = {}
+_FILE_REGISTRY: "OrderedDict[str, Path]" = OrderedDict()
+_FILE_REGISTRY_MAX = 20000
+
+# Sensitive directories blocked as direct USB export targets
+_BLOCKED_EXPORT_PARTS = {".ssh", ".gnupg", ".aws", ".kube"}
+_BLOCKED_EXPORT_PREFIXES = (
+    "/etc", "/usr", "/bin", "/sbin", "/boot", "/sys", "/proc", "/dev", "/var", "/lib", "/lib64", "/root",
+)
+
+
+def _is_safe_export_dir(dest_dir: Path) -> bool:
+    try:
+        resolved = dest_dir.resolve()
+    except OSError:
+        return False
+    if resolved == Path("/") or resolved == Path.home().resolve():
+        return False
+    if any(part.lower() in _BLOCKED_EXPORT_PARTS for part in resolved.parts):
+        return False
+    s = str(resolved)
+    if os.name == "nt":
+        low = s.lower()
+        win_dir = os.environ.get("WINDIR", r"C:\Windows").lower()
+        if low == win_dir or low.startswith(win_dir + "\\"):
+            return False
+    else:
+        for pref in _BLOCKED_EXPORT_PREFIXES:
+            if s == pref or s.startswith(pref + "/"):
+                return False
+    return True
 
 # Small LRU cache for AIFF -> WAV conversions (instant reload of recently converted AIFF tracks)
 _AIFF_CACHE_LOCK = threading.Lock()
@@ -196,32 +230,104 @@ def _get_cached_aiff_wav(target: Path) -> bytes:
     return wav_bytes
 
 
-def register_audio_file(abs_path: str) -> str:
-    """Enregistre un chemin audio local/USB et retourne un token opaque pour /api/audio/<token>."""
-    p = Path(abs_path).resolve()
+def register_audio_file(abs_path: str) -> Optional[str]:
+    """Enregistre un chemin audio local/USB validé et retourne un token opaque pour /api/audio/<token>."""
+    try:
+        p = Path(abs_path).resolve()
+    except OSError:
+        return None
+    if not p.is_file() or p.suffix.lower() not in AUDIO_EXTENSIONS:
+        return None
     token = hashlib.sha256(str(p).encode("utf-8")).hexdigest()[:20]
     with _REGISTRY_LOCK:
         _FILE_REGISTRY[token] = p
+        _FILE_REGISTRY.move_to_end(token)
+        while len(_FILE_REGISTRY) > _FILE_REGISTRY_MAX:
+            _FILE_REGISTRY.popitem(last=False)
     return token
 
 
 def lookup_audio_file(token: str):
     with _REGISTRY_LOCK:
-        return _FILE_REGISTRY.get(token)
+        p = _FILE_REGISTRY.get(token)
+        if p is not None:
+            _FILE_REGISTRY.move_to_end(token)
+        return p
+
+
+def is_registered_audio_path(p: Path) -> bool:
+    try:
+        resolved = p.resolve()
+    except OSError:
+        return False
+    if resolved.suffix.lower() not in AUDIO_EXTENSIONS or not resolved.is_file():
+        return False
+    token = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:20]
+    return lookup_audio_file(token) == resolved
 
 
 class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
+    timeout = 30
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(PUBLIC_DIR), **kwargs)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; "
+            "worker-src 'self' blob:; object-src 'none'; frame-ancestors 'self'; base-uri 'self'",
+        )
         super().end_headers()
+
+    def _allowed_hosts(self):
+        return {
+            f"127.0.0.1:{ACTIVE_PORT}",
+            f"localhost:{ACTIVE_PORT}",
+            "127.0.0.1",
+            "localhost",
+        }
+
+    def _validate_request_security(self, is_post: bool = False, allow_cross_site_get: bool = False) -> bool:
+        """Bloque le DNS Rebinding (Host) et le CSRF cross-origin (Origin / Referer / Sec-Fetch-Site)."""
+        allowed = self._allowed_hosts()
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host and host not in allowed:
+            self._send_json({"error": "En-tête Host non autorisé (protection DNS Rebinding)."}, status=403)
+            return False
+
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        referer = (self.headers.get("Referer") or "").strip()
+
+        if is_post or not allow_cross_site_get:
+            if fetch_site and fetch_site not in ("same-origin", "none"):
+                self._send_json({"error": "Requête cross-site refusée (protection CSRF)."}, status=403)
+                return False
+            if origin:
+                orig_parsed = urllib.parse.urlparse(origin)
+                orig_host = (orig_parsed.netloc or "").lower()
+                if orig_parsed.scheme not in ("http", "https") or orig_host not in allowed:
+                    self._send_json({"error": "Origine non autorisée (protection CSRF)."}, status=403)
+                    return False
+            elif is_post and referer:
+                ref_parsed = urllib.parse.urlparse(referer)
+                ref_host = (ref_parsed.netloc or "").lower()
+                if ref_host not in allowed:
+                    self._send_json({"error": "Referer non autorisé (protection CSRF)."}, status=403)
+                    return False
+
+        return True
 
     def _safe_write(self, data: bytes) -> None:
         try:
             self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
             pass
 
     def _send_json(self, obj, status=200):
@@ -232,12 +338,23 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self._safe_write(payload)
 
-    def _read_json_body(self):
-        length = int(self.headers.get("Content-Length", "0"))
-        if length <= 0 or length > 64 * 1024 * 1024:
+    def _read_json_body(self, max_bytes: int = 64 * 1024 * 1024):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("En-tête Content-Length invalide.")
+        if length <= 0:
             return {}
+        if length > max_bytes:
+            raise ValueError("Corps de requête trop volumineux.")
         raw = self.rfile.read(length)
-        return json.loads(raw.decode("utf-8"))
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("Corps JSON invalide.")
+        if not isinstance(parsed, dict):
+            raise ValueError("Objet JSON attendu.")
+        return parsed
 
     def _serve_audio_path(self, target: Path):
         if not target.is_file():
@@ -308,6 +425,10 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        is_sensitive_api = path.startswith("/api/") and path not in ("/api/health", "/api/soundcloud/callback")
+        if not self._validate_request_security(is_post=False, allow_cross_site_get=not is_sensitive_api):
+            return
 
         if path == "/api/health":
             self._send_json({
@@ -456,6 +577,9 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
+        if not self._validate_request_security(is_post=True):
+            return
+
         if path == "/api/usb-scan":
             self._handle_usb_scan()
             return
@@ -478,6 +602,8 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 status = SC_CLIENT.configure(body.get("client_id", ""), body.get("client_secret", ""))
                 status["redirect_uri"] = f"http://127.0.0.1:{ACTIVE_PORT}/api/soundcloud/callback"
                 self._send_json(status)
+            except ValueError as e:
+                self._send_json({"error": str(e)}, status=400)
             except SoundCloudError as e:
                 self._send_json({"error": str(e)}, status=e.status)
             return
@@ -492,7 +618,10 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if path == "/api/soundcloud/disconnect":
-            body = self._read_json_body()
+            try:
+                body = self._read_json_body()
+            except ValueError:
+                body = {}
             if body.get("clear_all"):
                 SC_CLIENT.clear_all()
             else:
@@ -505,6 +634,8 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 body = self._read_json_body()
                 data = SC_CLIENT.resolve_url(body.get("url", ""))
                 self._send_json(data)
+            except ValueError as e:
+                self._send_json({"error": str(e)}, status=400)
             except SoundCloudError as e:
                 self._send_json({"error": str(e)}, status=e.status)
             return
@@ -514,6 +645,8 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 body = self._read_json_body()
                 data = AUDIUS_CLIENT.resolve_url(body.get("url", ""))
                 self._send_json(data)
+            except ValueError as e:
+                self._send_json({"error": str(e)}, status=400)
             except AudiusError as e:
                 self._send_json({"error": str(e)}, status=e.status)
             return
@@ -523,11 +656,13 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 body = self._read_json_body()
                 tkey = str(body.get("key") or "").strip()
                 entry = body.get("data")
-                if not tkey or not isinstance(entry, dict):
+                if not tkey or len(tkey) > 300 or not isinstance(entry, dict):
                     self._send_json({"error": "Clé ou données de repères manquantes."}, status=400)
                     return
                 _save_cue_entry(tkey, entry)
                 self._send_json({"ok": True})
+            except ValueError as e:
+                self._send_json({"error": str(e)}, status=400)
             except Exception as e:
                 self._send_json({"error": str(e)}, status=500)
             return
@@ -610,9 +745,12 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 abs_p = t.get("abs_path")
                 if abs_p:
                     token = register_audio_file(abs_p)
-                    t["url"] = f"/api/audio/{token}"
+                    if token:
+                        t["url"] = f"/api/audio/{token}"
 
             self._send_json(result)
+        except ValueError as e:
+            self._send_json({"error": str(e)}, status=400)
         except FileNotFoundError as e:
             self._send_json({"error": str(e)}, status=404)
         except Exception as e:
@@ -631,7 +769,11 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 abs_p = t.get("abs_path")
                 if abs_p and t.get("exists_on_disk"):
                     token = register_audio_file(abs_p)
-                    t["url"] = f"/api/audio/{token}"
+                    if token:
+                        t["url"] = f"/api/audio/{token}"
+                    else:
+                        t["exists_on_disk"] = False
+                        t["abs_path"] = None
 
             self._send_json(parsed)
         except Exception as e:
@@ -670,41 +812,47 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 p = (TRACKS_DIR / rel).resolve()
                 p.relative_to(TRACKS_DIR.resolve())
-                if p.is_file():
+                if p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS:
                     return p.read_bytes(), p.suffix.lower()
             except Exception:
                 pass
 
-        # 3. Direct abs_path on disk
+        # 3. Pre-registered audio file only (never allow reading arbitrary unapproved files!)
         abs_p = track.get("abs_path")
         if abs_p:
             p = Path(abs_p)
-            if p.is_file():
+            if is_registered_audio_path(p):
                 return p.read_bytes(), p.suffix.lower()
 
         # 4. Inline base64 audio from browser (Studio demo / browser-dropped file)
         if track.get("audio_b64"):
-            raw = base64.b64decode(track["audio_b64"])
-            ext = str(track.get("audio_ext") or ".wav")
+            raw = base64.b64decode(track["audio_b64"], validate=False)
+            raw_ext = str(track.get("audio_ext") or ".wav").lower()
+            ext = raw_ext if raw_ext in AUDIO_EXTENSIONS else ".wav"
             return raw, ext
 
-        return None, Path(track.get("filename") or "track.wav").suffix or ".wav"
+        safe_fn_ext = Path(track.get("filename") or "track.wav").suffix.lower()
+        return None, (safe_fn_ext if safe_fn_ext in AUDIO_EXTENSIONS else ".wav")
 
     def _handle_hardware_export(self):
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > 250 * 1024 * 1024:
-                self._send_json({"error": "Requête d'export invalide ou trop volumineuse."}, status=400)
+            body = self._read_json_body(max_bytes=250 * 1024 * 1024)
+            if not body:
+                self._send_json({"error": "Requête d'export invalide ou vide."}, status=400)
                 return
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
 
-            target = str(body.get("target") or "pioneer_cdj")
+            raw_target = str(body.get("target") or "pioneer_cdj")
+            target = raw_target if raw_target in HARDWARE_PROFILES else "pioneer_cdj"
             mode = str(body.get("mode") or "metadata_only")  # metadata_only | zip | usb_dir
+            if mode not in ("metadata_only", "zip", "usb_dir"):
+                mode = "metadata_only"
             audio_format = str(body.get("audio_format") or "keep")  # keep | wav | aiff
-            playlist_name = str(body.get("playlist_name") or "MixDeck Studio Set").strip() or "MixDeck Studio Set"
+            if audio_format not in ("keep", "wav", "aiff"):
+                audio_format = "keep"
+            playlist_name = str(body.get("playlist_name") or "MixDeck Studio Set").strip()[:80] or "MixDeck Studio Set"
             tracks = body.get("tracks") or []
 
-            if not tracks:
+            if not isinstance(tracks, list) or not tracks:
                 self._send_json({"error": "Aucune piste sélectionnée pour l'export."}, status=400)
                 return
 
@@ -748,6 +896,9 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if not dest_dir.exists() or not dest_dir.is_dir():
                     self._send_json({"error": f"Dossier / clé USB introuvable : {dest_dir}"}, status=404)
                     return
+                if not _is_safe_export_dir(dest_dir):
+                    self._send_json({"error": "Ce dossier système ou sensible ne peut pas être utilisé comme cible d'export USB."}, status=403)
+                    return
                 written = write_files_to_directory(dest_dir, files_map)
                 self._send_json({
                     "ok": True,
@@ -766,7 +917,9 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Disposition", f'attachment; filename="{zip_name}"')
             self.send_header("Content-Length", str(len(zip_bytes)))
             self.end_headers()
-            self.wfile.write(zip_bytes)
+            self._safe_write(zip_bytes)
+        except ValueError as e:
+            self._send_json({"error": str(e)}, status=400)
         except Exception as e:
             self._send_json({"error": f"Erreur lors de l'export platine : {e}"}, status=500)
 
@@ -796,7 +949,8 @@ class DJRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     @staticmethod
     def _oauth_popup_html(ok: bool, message: str) -> str:
-        safe_msg = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        safe_msg = html_lib.escape(str(message or ""), quote=True)
+        safe_js_msg = json.dumps(str(message or "")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
         js_flag = "true" if ok else "false"
         return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>SoundCloud — MixDeck Studio</title>
@@ -807,7 +961,7 @@ h2{{margin:0 0 8px;color:{'#00e676' if ok else '#ff5252'}}}p{{color:#94a3b8;font
 <p style="font-size:11px;margin-top:12px">Vous pouvez fermer cette fenêtre.</p></div>
 <script>
 if (window.opener) {{
-  window.opener.postMessage({{ type: 'mixdeck-soundcloud-oauth', ok: {js_flag}, message: {json.dumps(message)} }}, '*');
+  window.opener.postMessage({{ type: 'mixdeck-soundcloud-oauth', ok: {js_flag}, message: {safe_js_msg} }}, window.location.origin);
   if ({js_flag}) setTimeout(() => window.close(), 900);
 }}
 </script></body></html>"""

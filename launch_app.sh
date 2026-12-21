@@ -3,8 +3,11 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-PORT_FILE="/tmp/mixdeck-studio-${USER:-user}.port"
-LOG_FILE="/tmp/mixdeck-studio-${USER:-user}.log"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-${HOME}/.cache}/mixdeck-studio"
+mkdir -p "${RUNTIME_DIR}"
+chmod 700 "${RUNTIME_DIR}" 2>/dev/null || true
+PORT_FILE="${RUNTIME_DIR}/server.port"
+LOG_FILE="${RUNTIME_DIR}/server.log"
 
 is_this_mixdeck() {
   local p="$1"

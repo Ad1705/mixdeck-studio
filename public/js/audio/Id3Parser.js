@@ -68,6 +68,15 @@ function readUint32LE(bytes, offset) {
   return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
 }
 
+const ALLOWED_IMG_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_ARTWORK_BYTES = 5 * 1024 * 1024;
+
+function safeImgMime(raw) {
+  const m = String(raw || '').trim().toLowerCase();
+  if (m === 'image/jpg') return 'image/jpeg';
+  return ALLOWED_IMG_MIMES.has(m) ? m : 'image/jpeg';
+}
+
 export class Id3Parser {
   /**
    * Extrait { title, artist, genre, bpm, key, artworkUrl } depuis un ArrayBuffer MP3 ou FLAC.
@@ -146,10 +155,10 @@ export class Id3Parser {
           while (p < payload.length && payload[p] !== 0) p++;
           p += 1;
         }
-        if (p < payload.length - 16) {
+        if (p < payload.length - 16 && (payload.length - p) <= MAX_ARTWORK_BYTES) {
           const imgBytes = payload.slice(p);
           try {
-            out.artworkUrl = URL.createObjectURL(new Blob([imgBytes], { type: mime }));
+            out.artworkUrl = URL.createObjectURL(new Blob([imgBytes], { type: safeImgMime(mime) }));
           } catch (_) {}
         }
       }
@@ -197,22 +206,25 @@ export class Id3Parser {
           }
         }
       } else if (btype === 6 && !out.artworkUrl) {
-        // FLAC PICTURE block
+        // FLAC PICTURE block (strict bounds & MIME check)
+        const blockEnd = pos + bsize;
         let p = pos + 4; // skip picture type
-        if (p + 4 <= pos + bsize) {
+        if (p + 4 <= blockEnd) {
           const mimeLen = readUint32BE(bytes, p);
           p += 4;
-          const mime = new TextDecoder('ascii').decode(bytes.subarray(p, p + mimeLen)) || 'image/jpeg';
-          p += mimeLen;
-          const descLen = readUint32BE(bytes, p);
-          p += 4 + descLen + 16; // skip width, height, depth, colors
-          if (p + 4 <= pos + bsize) {
-            const dataLen = readUint32BE(bytes, p);
-            p += 4;
-            if (dataLen > 16 && p + dataLen <= pos + bsize) {
-              try {
-                out.artworkUrl = URL.createObjectURL(new Blob([bytes.slice(p, p + dataLen)], { type: mime }));
-              } catch (_) {}
+          if (mimeLen <= 128 && p + mimeLen + 4 <= blockEnd) {
+            const mime = new TextDecoder('ascii').decode(bytes.subarray(p, p + mimeLen)) || 'image/jpeg';
+            p += mimeLen;
+            const descLen = readUint32BE(bytes, p);
+            p += 4 + descLen + 16; // skip description + width, height, depth, colors
+            if (descLen <= 65536 && p + 4 <= blockEnd) {
+              const dataLen = readUint32BE(bytes, p);
+              p += 4;
+              if (dataLen > 16 && dataLen <= MAX_ARTWORK_BYTES && p + dataLen <= blockEnd) {
+                try {
+                  out.artworkUrl = URL.createObjectURL(new Blob([bytes.slice(p, p + dataLen)], { type: safeImgMime(mime) }));
+                } catch (_) {}
+              }
             }
           }
         }

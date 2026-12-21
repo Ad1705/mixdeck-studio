@@ -17,6 +17,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 AUDIUS_API_BASE = "https://api.audius.co/v1"
 APP_NAME = "MixDeckStudio"
+MAX_JSON_BYTES = 4 * 1024 * 1024
+MAX_AUDIO_BYTES = 80 * 1024 * 1024
+
+
+def _read_bounded(resp, max_bytes: int) -> bytes:
+    data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise AudiusError("Flux audio Audius trop volumineux (> 80 Mo).", status=413)
+    return data
 
 
 class AudiusError(Exception):
@@ -40,7 +49,7 @@ class AudiusClient:
         )
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                return json.loads(_read_bounded(resp, MAX_JSON_BYTES).decode("utf-8"))
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")
             raise AudiusError(f"Erreur API Audius (HTTP {e.code}) : {body[:140]}", status=e.code)
@@ -162,7 +171,7 @@ class AudiusClient:
         req = urllib.request.Request(url, headers={"User-Agent": "MixDeckStudio/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                data = resp.read()
+                data = _read_bounded(resp, MAX_AUDIO_BYTES)
                 ctype = resp.headers.get("Content-Type") or "audio/mpeg"
                 return data, ctype
         except urllib.error.HTTPError as e:

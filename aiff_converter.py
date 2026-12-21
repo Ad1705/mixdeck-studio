@@ -63,15 +63,23 @@ def aiff_bytes_to_wav_bytes(data: bytes) -> bytes:
 
         elif chunk_id == b"SSND" and chunk_end - chunk_start >= 8:
             offset, _block_size = struct.unpack(">II", data[chunk_start : chunk_start + 8])
-            ssnd_data = data[chunk_start + 8 + offset : chunk_end]
+            if chunk_start + 8 + offset <= chunk_end:
+                ssnd_data = data[chunk_start + 8 + offset : chunk_end]
 
-        # Chunks are padded to even byte boundaries
-        pos = chunk_start + chunk_size + (chunk_size & 1)
+        # Chunks are padded to even byte boundaries (guard against malformed zero/overflow size)
+        next_pos = chunk_start + chunk_size + (chunk_size & 1)
+        if next_pos <= pos:
+            break
+        pos = next_pos
 
     if num_channels is None or sample_size is None or ssnd_data is None:
         raise ValueError("Chunks COMM ou SSND manquants dans le fichier AIFF")
+    if num_channels <= 0 or num_channels > 8:
+        raise ValueError(f"Nombre de canaux AIFF invalide : {num_channels}")
+    if sample_size < 8 or sample_size > 32:
+        raise ValueError(f"Profondeur de bits AIFF invalide : {sample_size}")
 
-    if sample_rate <= 0:
+    if sample_rate < 8000 or sample_rate > 384000:
         sample_rate = 44100
 
     bytes_per_sample = (sample_size + 7) // 8

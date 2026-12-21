@@ -188,22 +188,33 @@ def _find_case_insensitive(parent: Path, name: str) -> Optional[Path]:
 
 
 def _resolve_relative_path(root: Path, rel_path: str) -> Optional[Path]:
-    """Résout un chemin relatif Rekordbox (ex: /Contents/Artist/Track.mp3) de façon insensible à la casse."""
+    """Résout un chemin relatif Rekordbox (ex: /Contents/Artist/Track.mp3) de façon insensible à la casse et confinée à root."""
     cleaned = rel_path.lstrip("/\\").replace("\\", "/")
     if not cleaned:
         return None
-    direct = root / cleaned
-    if direct.is_file():
+    parts = [p for p in cleaned.split("/") if p]
+    if any(p in (".", "..") for p in parts):
+        return None
+    root_resolved = root.resolve()
+
+    def _is_confined_file(cand: Path) -> Optional[Path]:
+        try:
+            res = cand.resolve()
+            res.relative_to(root_resolved)
+            return res if res.is_file() else None
+        except Exception:
+            return None
+
+    direct = _is_confined_file(root / cleaned)
+    if direct:
         return direct
     cur = root
-    for part in cleaned.split("/"):
-        if not part:
-            continue
+    for part in parts:
         found = _find_case_insensitive(cur, part)
         if not found:
             return None
         cur = found
-    return cur if cur.is_file() else None
+    return _is_confined_file(cur)
 
 
 # ==============================================================================
@@ -846,7 +857,12 @@ def _try_parse_dl_plus_sqlite(db_path: Path, usb_root: Path) -> Optional[Dict[st
 def parse_rekordbox_xml(xml_text: str) -> Dict[str, Any]:
     """
     Parse un fichier rekordbox.xml (Collection + Playlists + Beatgrids + Hot Cues + Loops).
+    Protégé contre les attaques XML Entity Expansion (DTD/ENTITY rejetés).
     """
+    if len(xml_text) > 32 * 1024 * 1024:
+        raise ValueError("Fichier rekordbox.xml trop volumineux (> 32 Mo).")
+    if "<!DOCTYPE" in xml_text.upper() or "<!ENTITY" in xml_text.upper():
+        raise ValueError("Déclarations DTD/ENTITY interdites dans rekordbox.xml.")
     root = ET.fromstring(xml_text)
     collection = root.find("COLLECTION")
     tracks: List[Dict[str, Any]] = []
@@ -880,14 +896,20 @@ def parse_rekordbox_xml(xml_text: str) -> Dict[str, Any]:
                 except ValueError:
                     continue
                 end_raw = pm.attrib.get("End")
-                end = float(end_raw) if end_raw else None
+                try:
+                    end = float(end_raw) if end_raw else None
+                except ValueError:
+                    end = None
                 pm_type = pm.attrib.get("Type", "0")  # "0" = cue, "4" = loop
-                num = int(pm.attrib.get("Num", "-1"))
+                try:
+                    num = int(pm.attrib.get("Num", "-1"))
+                    r = int(pm.attrib.get("Red", "0"))
+                    g = int(pm.attrib.get("Green", "0"))
+                    b = int(pm.attrib.get("Blue", "0"))
+                except ValueError:
+                    num, r, g, b = -1, 0, 0, 0
                 name = pm.attrib.get("Name", "")
-                r = int(pm.attrib.get("Red", "0"))
-                g = int(pm.attrib.get("Green", "0"))
-                b = int(pm.attrib.get("Blue", "0"))
-                color_hex = _rgb_to_hex(r, g, b)
+                color_hex = _rgb_to_hex(max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)))
 
                 if 0 <= num < 8:
                     hot_cues[num] = {
@@ -903,23 +925,32 @@ def parse_rekordbox_xml(xml_text: str) -> Dict[str, Any]:
                     else:
                         memory_cues.append(entry)
 
-            exists_on_disk = bool(local_path and Path(local_path).is_file())
+            local_p = Path(local_path) if local_path else None
+            exists_on_disk = bool(local_p and local_p.is_file() and local_p.suffix.lower() in AUDIO_EXTENSIONS)
+            try:
+                bpm_val = round(float(bpm_raw), 2) if bpm_raw else None
+            except ValueError:
+                bpm_val = None
+            try:
+                dur_val = float(dur_raw) if dur_raw else None
+            except ValueError:
+                dur_val = None
             item = {
                 "id": f"xml-{tid}",
                 "xml_track_id": tid,
-                "title": tr.attrib.get("Name") or (Path(local_path).stem if local_path else f"Track {tid}"),
+                "title": tr.attrib.get("Name") or (local_p.stem if local_p else f"Track {tid}"),
                 "artist": tr.attrib.get("Artist") or "Artiste inconnu",
                 "genre": tr.attrib.get("Genre") or "Rekordbox XML",
-                "bpm": round(float(bpm_raw), 2) if bpm_raw else None,
+                "bpm": bpm_val,
                 "firstBeat": round(first_beat, 4),
                 "key": tr.attrib.get("Tonality") or "—",
-                "duration": float(dur_raw) if dur_raw else None,
+                "duration": dur_val,
                 "hotCues": hot_cues,
                 "memoryCues": memory_cues,
                 "loops": loops,
-                "abs_path": local_path if exists_on_disk else None,
-                "filename": Path(local_path).name if local_path else "",
-                "is_aiff": bool(local_path and Path(local_path).suffix.lower() in (".aiff", ".aif", ".aifc")),
+                "abs_path": str(local_p.resolve()) if exists_on_disk else None,
+                "filename": local_p.name if local_p else "",
+                "is_aiff": bool(local_p and local_p.suffix.lower() in (".aiff", ".aif", ".aifc")),
                 "source": "rekordbox_xml",
                 "exists_on_disk": exists_on_disk,
             }

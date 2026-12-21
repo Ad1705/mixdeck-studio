@@ -13,6 +13,7 @@ Fonctionnalités :
 
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -28,6 +29,32 @@ from typing import Any, Dict, List, Optional, Tuple
 API_BASE = "https://api.soundcloud.com"
 AUTH_URL = "https://secure.soundcloud.com/authorize"
 TOKEN_URL = "https://secure.soundcloud.com/oauth/token"
+MAX_JSON_BYTES = 4 * 1024 * 1024
+MAX_AUDIO_BYTES = 80 * 1024 * 1024
+
+
+def _assert_safe_https_url(url: str) -> urllib.parse.ParseResult:
+    """Empêche les requêtes SSRF vers localhost ou des adresses IP privées/locales."""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise SoundCloudError("URL de flux externe non sécurisée (HTTPS requis).", 400)
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        raise SoundCloudError("Hôte local interdit pour un flux distant.", 403)
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise SoundCloudError("Adresse IP locale/privée interdite pour un flux distant.", 403)
+    except ValueError:
+        pass
+    return parsed
+
+
+def _read_bounded(resp, max_bytes: int) -> bytes:
+    data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise SoundCloudError("Flux audio ou réponse SoundCloud trop volumineuse.", 413)
+    return data
 
 
 class SoundCloudError(Exception):
@@ -68,11 +95,18 @@ class SoundCloudClient:
 
     def _save_config(self) -> None:
         try:
-            self.config_path.write_text(
-                json.dumps(self.state, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            os.chmod(self.config_path, 0o600)
+            payload = json.dumps(self.state, indent=2, ensure_ascii=False).encode("utf-8")
+            tmp_path = self.config_path.with_suffix(".json.tmp")
+            fd = os.open(str(tmp_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                os.write(fd, payload)
+            finally:
+                os.close(fd)
+            try:
+                os.chmod(tmp_path, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp_path, self.config_path)
         except Exception:
             pass
 
@@ -145,7 +179,7 @@ class SoundCloudClient:
         req = urllib.request.Request(TOKEN_URL, data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                return json.loads(_read_bounded(resp, MAX_JSON_BYTES).decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="ignore")
             raise SoundCloudError(
@@ -308,7 +342,7 @@ class SoundCloudClient:
         )
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                return json.loads(_read_bounded(resp, MAX_JSON_BYTES).decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="ignore")
             raise SoundCloudError(f"Erreur API SoundCloud (HTTP {e.code}) : {err_body[:160]}", status=e.code)
@@ -509,14 +543,16 @@ class SoundCloudClient:
 
         return self._fetch_hls_in_memory(chosen_url, token, chosen_mime)
 
-    def _fetch_media_url(self, url: str, token: str) -> Tuple[bytes, str]:
+    def _fetch_media_url(self, url: str, token: str, max_bytes: int = MAX_AUDIO_BYTES) -> Tuple[bytes, str]:
+        parsed = _assert_safe_https_url(url)
         headers = {"User-Agent": "MixDeckStudio/1.0"}
-        if "api.soundcloud.com" in url:
+        # Send OAuth token ONLY to exact api.soundcloud.com host (never substring match!)
+        if (parsed.hostname or "").lower() == "api.soundcloud.com":
             headers["Authorization"] = f"OAuth {token}"
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=25) as resp:
-                return resp.read(), resp.headers.get("Content-Type", "")
+                return _read_bounded(resp, max_bytes), resp.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
             raise SoundCloudError(f"Erreur lecture flux audio SoundCloud (HTTP {e.code})", status=e.code)
         except urllib.error.URLError as e:
@@ -527,7 +563,7 @@ class SoundCloudClient:
         Télécharge en mémoire RAM une playlist HLS (.m3u8) et assemble les segments audio
         (supporte fMP4 #EXT-X-MAP + .m4s, ADTS AAC / MP3 brut, et MPEG-TS .ts).
         """
-        m3u8_bytes, _ = self._fetch_media_url(m3u8_url, token)
+        m3u8_bytes, _ = self._fetch_media_url(m3u8_url, token, max_bytes=MAX_JSON_BYTES)
         text = m3u8_bytes.decode("utf-8", errors="ignore")
 
         map_url = None
@@ -547,17 +583,23 @@ class SoundCloudClient:
         if not seg_urls:
             raise SoundCloudError("Playlist HLS SoundCloud vide.", 502)
 
-        # Fetch segments cleanly in memory (cap at 180 segments ~15 min max for RAM safety)
+        # Fetch segments cleanly in memory (cap at 180 segments & MAX_AUDIO_BYTES total for RAM safety)
         seg_urls = seg_urls[:180]
         chunks: List[bytes] = []
+        total_bytes = 0
 
         if map_url:
-            init_bytes, _ = self._fetch_media_url(map_url, token)
+            init_bytes, _ = self._fetch_media_url(map_url, token, max_bytes=MAX_JSON_BYTES)
             chunks.append(init_bytes)
+            total_bytes += len(init_bytes)
 
         for su in seg_urls:
-            seg_data, _ = self._fetch_media_url(su, token)
+            remaining = MAX_AUDIO_BYTES - total_bytes
+            if remaining <= 0:
+                break
+            seg_data, _ = self._fetch_media_url(su, token, max_bytes=remaining)
             chunks.append(seg_data)
+            total_bytes += len(seg_data)
 
         # Case 1: Fragmented MP4 (fMP4) -> concatenate init + m4s chunks -> audio/mp4
         if map_url or (chunks and len(chunks[0]) >= 8 and chunks[0][4:8] in (b"ftyp", b"moov", b"styp")):

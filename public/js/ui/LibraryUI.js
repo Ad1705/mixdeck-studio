@@ -692,10 +692,11 @@ export class LibraryUI {
         ? '<span class="src-badge aiff" title="Extrait 30s autorisé par l\'artiste via API SoundCloud">30s</span>'
         : '';
 
-      // Show tiny colored dots for Rekordbox/MixDeck Hot Cues present on this track
+      // Show tiny colored dots for Rekordbox/MixDeck Hot Cues present on this track (strict CSS hex validation)
+      const safeHex = (col, fb = '#00e5ff') => (/^#[0-9a-fA-F]{3,8}$/.test(String(col || '')) ? col : fb);
       const cueDots = (track.hotCues || [])
         .filter(Boolean)
-        .map((c) => `<span class="cue-mini-dot" style="background:${c.color || '#00e5ff'}" title="${this._escape(c.name || 'Hot Cue')}"></span>`)
+        .map((c) => `<span class="cue-mini-dot" style="background:${safeHex(c.color)}" title="${this._escape(c.name || 'Hot Cue')}"></span>`)
         .join('');
 
       const unplayable = track.source === 'rekordbox_xml' && !track.url && !track.file;

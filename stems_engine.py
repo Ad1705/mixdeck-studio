@@ -28,6 +28,7 @@ class StemsEngine:
         self.base_dir = base_dir
         self.cache_dir = base_dir / ".mixdeck_stems_cache"
         self._lock = threading.Lock()
+        self._run_semaphore = threading.Semaphore(1)
         self._jobs: Dict[str, Dict[str, Any]] = {}
         self._demucs_cmd: Optional[list] = None
         self._has_cuda: bool = False
@@ -115,6 +116,9 @@ class StemsEngine:
         if cached:
             return {"status": "ready", "cached": True, "stems": cached}
 
+        if not audio_bytes or len(audio_bytes) < 64:
+            return {"status": "error", "error": "Données audio vides ou invalides."}
+
         self._detect_demucs(force=True)
         if not self._demucs_cmd:
             return {
@@ -155,54 +159,55 @@ class StemsEngine:
     def _run_demucs_job(self, ckey: str, audio_bytes: bytes, suffix: str) -> None:
         tmp_dir = Path(tempfile.mkdtemp(prefix="mixdeck_stems_"))
         try:
-            with self._lock:
-                self._jobs[ckey]["status"] = "processing"
-                self._jobs[ckey]["message"] = (
-                    "Séparation IA en cours (GPU CUDA)…" if self._has_cuda
-                    else "Séparation IA en cours sur CPU (~20 à 45 s)…"
-                )
+            with self._run_semaphore:
+                with self._lock:
+                    self._jobs[ckey]["status"] = "processing"
+                    self._jobs[ckey]["message"] = (
+                        "Séparation IA en cours (GPU CUDA)…" if self._has_cuda
+                        else "Séparation IA en cours sur CPU (~20 à 45 s)…"
+                    )
 
-            safe_ext = suffix if re.fullmatch(r"\.[A-Za-z0-9]{2,5}", suffix or "") else ".wav"
-            in_file = tmp_dir / f"input{safe_ext}"
-            in_file.write_bytes(audio_bytes)
+                safe_ext = suffix if re.fullmatch(r"\.[A-Za-z0-9]{2,5}", suffix or "") else ".wav"
+                in_file = tmp_dir / f"input{safe_ext}"
+                in_file.write_bytes(audio_bytes)
 
-            out_dir = tmp_dir / "out"
-            out_dir.mkdir()
+                out_dir = tmp_dir / "out"
+                out_dir.mkdir()
 
-            cmd = [
-                *self._demucs_cmd,
-                "-n", "htdemucs",
-                "--out", str(out_dir),
-                str(in_file),
-            ]
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=420)
-            if proc.returncode != 0:
-                err_tail = (proc.stderr or proc.stdout or "Erreur Demucs")[-300:]
-                raise RuntimeError(err_tail.strip())
+                cmd = [
+                    *self._demucs_cmd,
+                    "-n", "htdemucs",
+                    "--out", str(out_dir),
+                    str(in_file),
+                ]
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=420)
+                if proc.returncode != 0:
+                    err_tail = (proc.stderr or proc.stdout or "Erreur Demucs")[-300:]
+                    raise RuntimeError(err_tail.strip())
 
-            # Demucs outputs to out/htdemucs/input/{vocals,drums,bass,other}.wav
-            stem_src_dir = out_dir / "htdemucs" / "input"
-            if not stem_src_dir.is_dir():
-                # Fallback search inside out_dir
-                found_voc = next(out_dir.rglob("vocals.wav"), None)
-                if not found_voc:
-                    raise RuntimeError("Fichiers Stems introuvables après exécution de Demucs.")
-                stem_src_dir = found_voc.parent
+                # Demucs outputs to out/htdemucs/input/{vocals,drums,bass,other}.wav
+                stem_src_dir = out_dir / "htdemucs" / "input"
+                if not stem_src_dir.is_dir():
+                    # Fallback search inside out_dir
+                    found_voc = next(out_dir.rglob("vocals.wav"), None)
+                    if not found_voc:
+                        raise RuntimeError("Fichiers Stems introuvables après exécution de Demucs.")
+                    stem_src_dir = found_voc.parent
 
-            dest_dir = self.cache_dir / ckey
-            dest_dir.mkdir(parents=True, exist_ok=True)
-            urls = {}
-            for s in STEM_NAMES:
-                src = stem_src_dir / f"{s}.wav"
-                if not src.is_file():
-                    raise RuntimeError(f"Stem manquant : {s}.wav")
-                shutil.move(str(src), str(dest_dir / f"{s}.wav"))
-                urls[s] = f"/api/stems/audio/{ckey}/{s}"
+                dest_dir = self.cache_dir / ckey
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                urls = {}
+                for s in STEM_NAMES:
+                    src = stem_src_dir / f"{s}.wav"
+                    if not src.is_file():
+                        raise RuntimeError(f"Stem manquant : {s}.wav")
+                    shutil.move(str(src), str(dest_dir / f"{s}.wav"))
+                    urls[s] = f"/api/stems/audio/{ckey}/{s}"
 
-            with self._lock:
-                self._jobs[ckey]["status"] = "ready"
-                self._jobs[ckey]["message"] = "Stems IA prêts (Vocals, Drums, Bass, Inst) !"
-                self._jobs[ckey]["stems"] = urls
+                with self._lock:
+                    self._jobs[ckey]["status"] = "ready"
+                    self._jobs[ckey]["message"] = "Stems IA prêts (Vocals, Drums, Bass, Inst) !"
+                    self._jobs[ckey]["stems"] = urls
         except Exception as e:
             with self._lock:
                 self._jobs[ckey]["status"] = "error"
