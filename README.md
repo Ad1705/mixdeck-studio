@@ -77,8 +77,8 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
   - **Rack Beat FX** assignable (Platine A, Platine B ou Master) : *Echo (Delay synchro BPM)*, *Reverb*, *Flanger*, *Bitcrusher*, *Auto-Filter*.
   - **4 Pads Sampler DJ** : *Airhorn*, *Riser*, *Sub Drop*, *Laser*.
 - **🎓 Académie DJ (Apprentissage interactif)** :
-  - **4 Tutoriels guidés** (1 par modèle de platine : *Minimaliste*, *Club*, *Performance*, *Pro Studio*) avec **surlignage Spotlight** en direct sur chaque bouton de la console.
-  - **8 Exercices pratiques progressifs** (*Beatmatching*, *Bass Swap*, *Boucle + Filtre HPF*, *Sortie Echo + Kill*, *Mashup Stems*, *Slip Mode & Beat Jump*, *Défi Calage à l'oreille en Mode Aveugle*, *Préparation Harmonique Camelot*) avec **validation en temps réel** et sauvegarde de votre progression.
+  - **9 Tutoriels guidés** (1 par modèle de platine célèbre) avec **surlignage Spotlight** en direct sur chaque bouton de la console.
+  - **16 Exercices pratiques progressifs** (*Beatmatching*, *Bass Swap*, *Boucle + Filtre*, *Sortie Echo + Kill*, *Mashup Stems*, *Slip Mode & Beat Jump*, *Mode Aveugle*, *Préparation Harmonique*, *Mix Pop 8A↔8B + Master Tempo*, *Sound Color FX*, *Pitch Play Mélodique*, *Montée Tension Rave*, *Grand Saut Hip-Hop 96 → House 124 BPM*, *Mixage 4 Platines C*, *Vinyl Brake & Cut Drum & Bass 172 BPM*, *Examen Club certifié Mix Coach*) avec **validation en temps réel** et sauvegarde de votre progression.
 - **⚙️ 18 Modules Pro Activables / Désactivables en 1 clic (`⚙️ Options`) + Export/Import Profil `.json`** :
   - **Sound Color FX sélectionnables** : transformez le bouton `FILTER` de chaque voie en **Filter, Noise, Dub Echo, Sweep ou Crush** (style Pioneer DJM-900NXS2).
   - **Entrée Micro & Talkover automatique** : parlez en soirée avec atténuation automatique de la musique (−11 dB) dès que votre voix est détectée.
@@ -93,7 +93,7 @@ Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Ed
   - **Mode Aveugle (🎧)** qui masque les BPM, la grille rythmique et désactive `SYNC` pour s'entraîner 100% à l'oreille.
   - **Enregistreur de Mix (`REC`)** qui capture le Master et télécharge automatiquement votre session en `.webm`.
 - **Bibliothèque intégrée, Clés USB & Compatibilité Rekordbox** :
-  - **6 pistes électroniques de démonstration** synthétisées directement en audio (Deep House, Techno, Nu-Disco, Melodic House, Tech House, Afro House) pour pratiquer dès le lancement.
+  - **12 pistes de démonstration multi-styles** synthétisées directement en audio (Deep House 124, Peak Techno 128, Nu-Disco 122, Melodic House 124, Tech House 126, Afro House 118, Hip-Hop 96, Trap 140, Dance Pop 120, UK Garage 132, Hard Trance 138, Drum & Bass 172 BPM) pour pratiquer tous les styles dès le lancement.
   - **Clés USB détectées automatiquement** (bouton **🔌 USB / Rekordbox**) + sélecteur de dossier / chemin manuel.
   - **Compatibilité Rekordbox complète** :
     - **Clés USB CDJ / Device Library** (`PIONEER/rekordbox/export.pdb` + `PIONEER/USBANLZ/*.DAT/.EXT`) : retrouve vos Playlists, BPM, Tonalités, Beatgrids, Hot Cues A–H (avec couleurs), Memory Cues et Boucles.

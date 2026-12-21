@@ -1,9 +1,9 @@
 /**
  * AcademyManager — Académie DJ interactive intégrée à MixDeck Studio.
- * - 4 Tutoriels guidés étape par étape (1 par modèle de platine : Minimaliste, Club, Performance, Pro Studio)
+ * - 9 Tutoriels guidés étape par étape (1 par modèle de platine célèbre)
  *   avec surlignage visuel (Spotlight) directement sur les boutons de la console !
- * - 8 Exercices pratiques progressifs (2 par modèle) avec configuration automatique des platines
- *   et validation en temps réel sur l'état réel du moteur audio (progression sauvegardée en localStorage).
+ * - 16 Exercices pratiques progressifs couvrant tous les modèles & styles (House, Pop, Hip-Hop,
+ *   Trap, UK Garage, Hard Trance, Drum & Bass) avec validation temps réel sur le moteur audio.
  */
 
 const PROGRESS_KEY = 'mixdeck_academy_progress_v1';
@@ -663,11 +663,321 @@ export const DJ_EXERCISES = [
       },
       {
         id: 'loadHarmonic',
-        label: 'Chargez sur B une piste harmoniquement compatible Camelot avec A (ex : Solar Groove 7A ou Afro Sunset 9A)',
+        label: 'Chargez sur B une piste harmoniquement compatible Camelot avec A (ex : Solar Groove 7A, Afro Sunset 9A ou Starlight Pop 8B)',
         check: (app) => {
           const idB = app.engine.deckB.trackMeta?.id;
-          return idB === 'demo-solar-groove' || idB === 'demo-afro-sunset';
+          return ['demo-solar-groove', 'demo-afro-sunset', 'demo-starlight-pop', 'demo-urban-bounce', 'demo-hyper-trance', 'demo-trap-ignite'].includes(idB);
         },
+      },
+    ],
+  },
+
+  // ==================== 8 NOUVEAUX EXERCICES (9 À 16) ====================
+  {
+    id: 'ex-min-pop-keylock',
+    model: 'minimal',
+    difficulty: 'Débutant',
+    badge: '🎛️ DDJ-200 / Pop',
+    title: 'Exercice 9 — Mix Pop & Harmonie Majeur/Mineur (8A ↔ 8B)',
+    goal: 'Enchaînez Deep House (Am · 8A) vers Dance Pop (C · 8B) en gardant les mélodies naturelles grâce au Master Tempo (MT).',
+    setup: async (app) => {
+      app.setDeckModel('club', true);
+      if (app.blindMode) document.getElementById('btn-blind-mode').click();
+      app.features?.setEnabled('keyLock', true, true);
+      app.engine.deckA.pause();
+      app.engine.deckB.pause();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-starlight-pop'), 'B', { silent: true });
+      app.engine.deckB.setKeyLock(false);
+      document.getElementById('b-keylock-btn')?.classList.remove('active');
+      app.engine.deckB.setPitchPercent(0);
+      app._syncPitchUI('B');
+      document.getElementById('crossfader').value = -1;
+      app.engine.setCrossfader(-1);
+      app.engine.deckA.play();
+    },
+    objectives: [
+      {
+        id: 'enableMtB',
+        label: 'Activez Master Tempo (bouton MT) sur la Platine B pour verrouiller sa tonalité',
+        check: (app) => app.engine.deckB.keyLock,
+      },
+      {
+        id: 'syncPop',
+        label: 'Accélérez B de 120 vers 124 BPM (±0.4 BPM) via Pitch Fader ou SYNC',
+        check: (app) => Math.abs(app.engine.deckA.getEffectiveBpm() - app.engine.deckB.getEffectiveBpm()) <= 0.4,
+      },
+      {
+        id: 'mixToPop',
+        label: 'Lancez B, coupez les basses de A et passez le Crossfader sur B (> +0.75)',
+        check: (app) => app.engine.deckB.isPlaying && app.engine.crossfader >= 0.75
+          && (app.engine.deckA.eqValues.low <= -0.45 || app.engine.deckA.eqKills.low || !app.engine.deckA.isPlaying),
+      },
+    ],
+  },
+  {
+    id: 'ex-herc-colorfx',
+    model: 'hercules_500',
+    difficulty: 'Intermédiaire',
+    badge: '🟡 Inpulse 500',
+    title: 'Exercice 10 — Sound Color FX : Dub Echo & Noise Sweep',
+    goal: 'Utilisez le sélecteur COLOR FX du mixer pour transformer le bouton FILTER en Dub Echo puis Noise/Crush.',
+    setup: async (app) => {
+      app.setDeckModel('hercules_500', true);
+      app.features?.setEnabled('colorFxModes', true, true);
+      app.setColorFxMode?.('filter', true);
+      app.knobs['a-filter']?.setValue(0, true);
+      await app.loadTrackToDeck(app.library.getTrackById('demo-starlight-pop'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-uk-garage'), 'B', { silent: true });
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'selectEchoCfx',
+        label: 'Cliquez sur ECHO dans la barre COLOR FX du mixer',
+        check: (app) => app.engine.deckA.colorFxMode === 'echo',
+      },
+      {
+        id: 'turnEchoKnob',
+        label: 'Lancez la Platine A et tournez son potentiomètre ECHO (> +0.35 ou < −0.35)',
+        check: (app) => app.engine.deckA.isPlaying && Math.abs(app.engine.deckA.filterValue) >= 0.35,
+      },
+      {
+        id: 'switchNoiseOrCrush',
+        label: 'Passez le sélecteur COLOR FX sur NOISE, SWEEP ou CRUSH',
+        check: (app) => ['noise', 'sweep', 'crush'].includes(app.engine.deckA.colorFxMode),
+      },
+      {
+        id: 'releaseDrop',
+        label: 'Ramenez le bouton Color FX de A au centre (double-clic) pour relâcher le son net !',
+        check: (app) => app.engine.deckA.isPlaying && Math.abs(app.engine.deckA.filterValue) <= 0.1,
+      },
+    ],
+  },
+  {
+    id: 'ex-mix3-pitchplay',
+    model: 'serato_mix3',
+    difficulty: 'Intermédiaire',
+    badge: '💿 Mixtrack 3',
+    title: 'Exercice 11 — Pitch Play Créatif (Pads Mélodiques)',
+    goal: 'Transformez les 8 Pads en clavier musical (🎹 PITCH) pour rejouer un repère à différentes hauteurs.',
+    setup: async (app) => {
+      app.setDeckModel('serato_mix3', true);
+      app.features?.setEnabled('pitchPlay', true, true);
+      app.setPitchPlayMode?.('A', false);
+      await app.loadTrackToDeck(app.library.getTrackById('demo-urban-bounce'), 'A', { silent: true });
+      app.engine.deckA.pause();
+      app.engine.deckA.seek(0);
+    },
+    objectives: [
+      {
+        id: 'setAnchorCue',
+        label: 'Posez un Hot Cue 1 sur A (ou cliquez ⚡ Auto-Cue) comme point d\'ancrage',
+        check: (app) => app.engine.deckA.hotCues.some(Boolean),
+      },
+      {
+        id: 'enablePitchPlay',
+        label: 'Activez le mode 🎹 PITCH dans l\'en-tête des Hot Cues de A',
+        check: (app) => app.engine.deckA.pitchPlayMode,
+      },
+      {
+        id: 'playPitchedPad',
+        label: 'Jouez une note transposée sur les pads (ex : +2st, +4st ou −2st)',
+        check: (app) => app.engine.deckA.pitchPlayMode && app.engine.deckA.isPlaying && app.engine.deckA.pitchPlaySemitones !== 0,
+      },
+      {
+        id: 'exitPitchPlay',
+        label: 'Désactivez 🎹 PITCH pour revenir aux Hot Cues classiques',
+        check: (app) => !app.engine.deckA.pitchPlayMode,
+      },
+    ],
+  },
+  {
+    id: 'ex-roland-buildup',
+    model: 'roland_202',
+    difficulty: 'Intermédiaire',
+    badge: '🥁 Roland DJ-202',
+    title: 'Exercice 12 — Montée Tension Rave (Loop ÷2 + Filtre + Sampler)',
+    goal: 'Créez un vrai build-up de festival sur Hard Trance (138 BPM) en rétrécissant une boucle avant de lâcher le drop.',
+    setup: async (app) => {
+      app.setDeckModel('roland_202', true);
+      app.knobs['a-filter']?.setValue(0, true);
+      app.setColorFxMode?.('filter', true);
+      await app.loadTrackToDeck(app.library.getTrackById('demo-hyper-trance'), 'A', { silent: true });
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'startLoop4',
+        label: 'Lancez Hyper Trance (A) et enclenchez une boucle 4 temps (bouton 4)',
+        check: (app) => app.engine.deckA.isPlaying && app.engine.deckA.loopActive && app.engine.deckA.loopBeats >= 2,
+      },
+      {
+        id: 'tightenLoop',
+        label: 'Accélérez le roulement jusqu\'à 1 temps ou moins (cliquez ÷2 ou ¼ / ½)',
+        check: (app) => app.engine.deckA.loopActive && app.engine.deckA.loopBeats <= 1,
+      },
+      {
+        id: 'filterBuild',
+        label: 'Montez le filtre Passe-Haut de A (> +0.30) pour créer la tension',
+        check: (app) => app.engine.deckA.filterValue >= 0.3,
+      },
+      {
+        id: 'dropRelease',
+        label: 'Lâchez le Drop : quittez la boucle (EXIT) et remettez FILTER au centre !',
+        check: (app) => app.engine.deckA.isPlaying && !app.engine.deckA.loopActive && Math.abs(app.engine.deckA.filterValue) <= 0.12,
+      },
+    ],
+  },
+  {
+    id: 'ex-rev1-tempojump',
+    model: 'pioneer_rev1',
+    difficulty: 'Avancé',
+    badge: '🎚️ DDJ-REV1 Battle',
+    title: 'Exercice 13 — Grand Saut de Tempo (Hip-Hop 96 → House 124 BPM)',
+    goal: 'Passez d\'un groove Hip-Hop (96 BPM) à de la Deep House (124 BPM) grâce à la technique pro Loop + Echo Out.',
+    setup: async (app) => {
+      app.setDeckModel('pioneer_rev1', true);
+      app.engine.setFxParams({ type: 'echo', target: 'A', enabled: false, level: 0.6 });
+      document.getElementById('fx-type').value = 'echo';
+      document.getElementById('btn-fx-on').classList.remove('active');
+      document.querySelectorAll('.fx-target-btn').forEach((b) => b.classList.toggle('active', b.dataset.target === 'A'));
+      await app.loadTrackToDeck(app.library.getTrackById('demo-urban-bounce'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'B', { silent: true });
+      app.engine.deckA.setChannelFader(0.85);
+      document.getElementById('a-fader').value = '0.85';
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'loopHipHop',
+        label: 'Lancez Urban Bounce (A, 96 BPM) et posez une boucle 2 ou 4 temps',
+        check: (app) => app.engine.deckA.isPlaying && app.engine.deckA.loopActive,
+      },
+      {
+        id: 'echoOnA',
+        label: 'Activez le Beat FX ECHO (ON / Espace) sur A pour préparer l\'écho de sortie',
+        check: (app) => app.engine.fxState.enabled && app.engine.fxState.type === 'echo',
+      },
+      {
+        id: 'slamHouseB',
+        label: 'Coupez A (pause ou fader < 0.15) et lancez Midnight Pulse (B, 124 BPM) sur le temps !',
+        check: (app) => app.engine.deckB.isPlaying && (!app.engine.deckA.isPlaying || app.engine.deckA.channelFader <= 0.15),
+      },
+    ],
+  },
+  {
+    id: 'ex-grv6-fourdecks',
+    model: 'pioneer_grv6',
+    difficulty: 'Avancé',
+    badge: '🚀 DDJ-GRV6 · 4 Decks',
+    title: 'Exercice 14 — Mixage 4 Platines : Boucle sur Mini-Platine C',
+    goal: 'Superposez une boucle UK Garage synchronisée sur la Mini-Platine C par-dessus votre mix Tech House sans saturer les graves.',
+    setup: async (app) => {
+      app.setDeckModel('pioneer_grv6', true);
+      app.features?.setEnabled('fourDecks', true, true);
+      app.engine.deckA.pause();
+      app.engine.deckC.pause();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-bassline-rush'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-uk-garage'), 'C', { silent: true });
+      app.engine.deckC.setEqKill('low', false);
+      document.getElementById('c-lowkill')?.classList.remove('active');
+    },
+    objectives: [
+      {
+        id: 'playDeckA',
+        label: 'Lancez la Platine A (Bassline Rush, 126 BPM)',
+        check: (app) => app.engine.deckA.isPlaying,
+      },
+      {
+        id: 'syncPlayC',
+        label: 'Synchronisez (SYNC) et lancez la Mini-Platine C (2-Step Midnight)',
+        check: (app) => app.engine.deckC.isPlaying
+          && Math.abs(app.engine.deckA.getEffectiveBpm() - app.engine.deckC.getEffectiveBpm()) <= 0.5,
+      },
+      {
+        id: 'loopC4',
+        label: 'Enclenchez la boucle 4 temps (4B) sur la Mini-Platine C',
+        check: (app) => app.engine.deckC.loopActive,
+      },
+      {
+        id: 'lowKillC',
+        label: 'Activez LOW K sur la Mini-Platine C pour garder uniquement sa rythmique & ses accords !',
+        check: (app) => app.engine.deckC.eqKills.low && app.engine.deckC.isPlaying && app.engine.deckA.isPlaying,
+      },
+    ],
+  },
+  {
+    id: 'ex-pro-dnb-brake',
+    model: 'pro',
+    difficulty: 'Expert',
+    badge: '⚡ CDJ-3000 · DnB',
+    title: 'Exercice 15 — Vinyl Brake & Cut vers Drum & Bass (172 BPM)',
+    goal: 'Réalisez une bascule spectaculaire vers le Drum & Bass (172 BPM) en combinant arrêt vinyle BRAKE et Crossfader CUT.',
+    setup: async (app) => {
+      app.setDeckModel('pro', true);
+      if (app.blindMode) document.getElementById('btn-blind-mode').click();
+      app.engine.deckA.vinylBrake = false;
+      document.getElementById('a-brake-btn')?.classList.remove('active');
+      await app.loadTrackToDeck(app.library.getTrackById('demo-velvet-horizon'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-liquid-rush'), 'B', { silent: true });
+      document.getElementById('crossfader').value = -1;
+      app.engine.setCrossfader(-1);
+    },
+    objectives: [
+      {
+        id: 'setCutBrake',
+        label: 'Passez la courbe Crossfader sur CUT et activez BRAKE sur la Platine A',
+        check: (app) => app.engine.crossfaderCurve === 'scratch' && app.engine.deckA.vinylBrake,
+      },
+      {
+        id: 'playVelvet',
+        label: 'Lancez Velvet Horizon sur la Platine A',
+        check: (app) => app.engine.deckA.isPlaying,
+      },
+      {
+        id: 'brakeAndSlamDnb',
+        label: 'Mettez A en pause (effet frein vinyle !), basculez le Crossfader à droite (> +0.85) et lancez Liquid Rush (172 BPM) !',
+        check: (app) => !app.engine.deckA.isPlaying && app.engine.deckB.isPlaying && app.engine.crossfader >= 0.85,
+      },
+    ],
+  },
+  {
+    id: 'ex-pro-coach-exam',
+    model: 'pro',
+    difficulty: 'Expert',
+    badge: '🏆 Examen Club',
+    title: 'Exercice 16 — Examen Club : Transition Validée par le Mix Coach',
+    goal: 'Prouvez votre niveau soirée : Auto-Cues, calage harmonique Afro → Deep House (9A → 8A) et transition propre certifiée !',
+    setup: async (app) => {
+      app.setDeckModel('pro', true);
+      if (app.blindMode) document.getElementById('btn-blind-mode').click();
+      app.features?.setEnabled('mixCoach', true, true);
+      app.features?.setEnabled('autoCues', true, true);
+      app.mixCoach?.reset();
+      await app.loadTrackToDeck(app.library.getTrackById('demo-afro-sunset'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'B', { silent: true });
+      app.engine.deckA.hotCues.fill(null);
+      app.engine.deckB.hotCues.fill(null);
+      app._updateHotCuePadsUI('A', { skipSave: true });
+      app._updateHotCuePadsUI('B', { skipSave: true });
+      document.getElementById('crossfader').value = 0;
+      app.engine.setCrossfader(0);
+    },
+    objectives: [
+      {
+        id: 'autoCuesBoth',
+        label: 'Générez les Auto-Cues (⚡ Auto-Cue) sur la Platine A et sur la Platine B',
+        check: (app) => app.engine.deckA.hotCues.filter(Boolean).length >= 3
+          && app.engine.deckB.hotCues.filter(Boolean).length >= 3,
+      },
+      {
+        id: 'cleanCoachTransition',
+        label: 'Lancez A & B calées (±0.5 BPM), coupez une basse (LOW) et tenez 3s pour valider une Transition Propre Harmonique !',
+        check: (app) => Boolean(app.mixCoach && app.mixCoach.stats.cleanTransitions >= 1),
       },
     ],
   },
