@@ -2,9 +2,9 @@
 
 Un logiciel complet de simulation de platines DJ conçu pour s'entraîner au mixage en soirée. Construit en **HTML5 / CSS3 / JavaScript ES Modules (Web Audio API + Canvas 2D)** avec un serveur local léger en **Python 3** (zéro dépendance à installer).
 
-## Lancement rapide
+## Application de bureau native (Linux & Windows)
 
-**Prérequis :** Python 3 installé (aucune dépendance externe à installer).
+MixDeck Studio fonctionne comme une **vraie application de bureau autonome** (fenêtre native sans barre d'adresse ni navigateur web, moteur audio/USB embarqué qui s'arrête instantanément à la fermeture de la fenêtre).
 
 ### 1. Récupérer le projet
 ```bash
@@ -13,26 +13,19 @@ cd mixdeck-studio
 ```
 *(Ou téléchargez le ZIP depuis GitHub via **Code → Download ZIP** puis décompressez le dossier.)*
 
-### 2. Démarrer le logiciel
-- **Linux / macOS** :
-  ```bash
-  ./start.sh
-  ```
-  *(ou `python3 server.py`)*
-- **Windows** : double-cliquez sur `start.bat` *(ou lancez `python server.py` dans un terminal)*.
-
-Puis ouvrez **http://127.0.0.1:8080** dans votre navigateur (Chrome, Firefox, Edge…).
-
-### Installer comme application de bureau (Windows & Linux)
-
-- **Windows (10 / 11)** :
-  1. Double-cliquez sur **`install-windows.bat`** *(ajoute **MixDeck Studio** avec son icône dans le **Menu Démarrer** et sur le **Bureau**, lancement silencieux sans terminal en fenêtre autonome Edge/Chrome)*.
-  2. Pour désinstaller les raccourcis : double-cliquez sur **`uninstall-windows.bat`**.
-- **Linux** :
+### 2. Installer & lancer l'application native
+- **Linux (GTK3 + WebKit2GTK 4.1 natif)** :
   ```bash
   ./install-desktop.sh
   ```
-  *(Pour le retirer du menu : `./install-desktop.sh --uninstall`.)*
+  Ajoute **MixDeck Studio** avec son icône dans votre menu d'applications. Vous pouvez aussi le lancer directement via `./start.sh` *(ou compiler un exécutable unique `dist/MixDeckStudio` avec `./build-linux-app.sh`)*.  
+  *(Pour désinstaller : `./install-desktop.sh --uninstall`.)*
+- **Windows (10 / 11 — Fenêtre Win32 native + Edge WebView2)** :
+  1. Double-cliquez sur **`install-windows.bat`** *(installe automatiquement `pywebview` dans `.venv-app` et crée les raccourcis **Menu Démarrer** + **Bureau**, sans navigateur ni terminal)*.
+  2. Pour générer un fichier **`MixDeckStudio.exe`** 100 % autonome (partageable sans Python) : double-cliquez sur **`build-windows-exe.bat`**.
+  3. Pour désinstaller les raccourcis : double-cliquez sur **`uninstall-windows.bat`**.
+
+*(Un mode serveur classique reste optionnellement disponible via `./start.sh --web` ou `start.bat --web`.)*
 
 ## Fonctionnalités principales
 

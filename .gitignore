@@ -24,3 +24,9 @@ mixdeck-rekordbox.xml
 .mixdeck_cues.json
 .mixdeck_stems_cache/
 .venv-stems/
+.venv-app/
+
+# Standalone desktop build outputs (PyInstaller)
+build/
+dist/
+*.spec

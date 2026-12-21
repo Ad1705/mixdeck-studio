@@ -1,0 +1,52 @@
+name: Build Desktop Apps (Windows & Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip pywebview pyinstaller
+      - name: Build MixDeckStudio.exe
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name MixDeckStudio `
+            --icon public\icon.ico `
+            --add-data "public;public" `
+            mixdeck_app.py
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixDeckStudio-Windows
+          path: dist/MixDeckStudio.exe
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK3 & WebKit2GTK runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+      - name: Install PyInstaller
+        run: python3 -m pip install --break-system-packages --upgrade pyinstaller
+      - name: Build MixDeckStudio Linux binary
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed \
+            --name MixDeckStudio \
+            --add-data "public:public" \
+            mixdeck_app.py
+      - name: Upload Linux binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixDeckStudio-Linux
+          path: dist/MixDeckStudio

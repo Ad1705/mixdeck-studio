@@ -2767,6 +2767,10 @@ class MixDeckApp {
     setupDropTarget(document.getElementById('deck-c'), 'C');
     setupDropTarget(document.getElementById('deck-d'), 'D');
     setupDropTarget(document.getElementById('library-section'), null);
+
+    // Native desktop UX: prevent accidental file drops outside decks from navigating the WebView
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => e.preventDefault());
   }
 
   // ==================== KEYBOARD SHORTCUTS (AZERTY CUSTOMIZABLE) ====================

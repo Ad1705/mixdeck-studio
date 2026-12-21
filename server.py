@@ -17,6 +17,7 @@ import http.server
 import json
 import mimetypes
 import os
+import socket
 import socketserver
 import sys
 import tempfile
@@ -50,8 +51,24 @@ from rekordbox_parser import (
 from soundcloud_client import SoundCloudClient, SoundCloudError
 from stems_engine import StemsEngine
 
-BASE_DIR = Path(__file__).resolve().parent
-PUBLIC_DIR = BASE_DIR / "public"
+def _get_user_data_dir() -> Path:
+    """Retourne un dossier utilisateur persistant pour les builds autonomes (PyInstaller)."""
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        d = base / "MixDeckStudio"
+    elif sys.platform == "darwin":
+        d = Path.home() / "Library" / "Application Support" / "MixDeck Studio"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        d = base / "mixdeck-studio"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+BASE_DIR = _get_user_data_dir() if IS_FROZEN else Path(__file__).resolve().parent
+PUBLIC_DIR = RESOURCE_DIR / "public"
 TRACKS_DIR = BASE_DIR / "tracks"
 CUES_DB_PATH = BASE_DIR / ".mixdeck_cues.json"
 SC_CLIENT = SoundCloudClient(BASE_DIR / ".soundcloud_config.json")
@@ -977,6 +994,38 @@ class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
     request_queue_size = 64
+
+
+def find_available_port(preferred_port: int = 8080) -> int:
+    """Choisit le port préféré (conserve l'origine localStorage) ou un port libre de secours."""
+    candidates = [preferred_port] + list(range(18080, 18110)) + [0]
+    for cand in candidates:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("127.0.0.1", cand))
+                return int(s.getsockname()[1])
+            except OSError:
+                continue
+    return preferred_port
+
+
+def start_embedded_server(preferred_port: int = 8080):
+    """
+    Démarre le moteur local dans un thread interne du processus natif (utilisé par mixdeck_app.py).
+    Retourne (httpd, actual_port). Aucun processus externe n'est lancé : fermer la fenêtre
+    arrête immédiatement et proprement le serveur.
+    """
+    global ACTIVE_PORT, _SERVER_START_TIME
+    _SERVER_START_TIME = time.time()
+    TRACKS_DIR.mkdir(parents=True, exist_ok=True)
+    port = find_available_port(preferred_port)
+    ACTIVE_PORT = port
+    httpd = ReusableTCPServer(("127.0.0.1", port), DJRequestHandler)
+    actual_port = int(httpd.server_address[1])
+    ACTIVE_PORT = actual_port
+    thread = threading.Thread(target=httpd.serve_forever, name="MixDeckBackend", daemon=True)
+    thread.start()
+    return httpd, actual_port
 
 
 def main():
