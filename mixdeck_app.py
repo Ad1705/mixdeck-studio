@@ -327,8 +327,14 @@ def _run_qt_webengine(url: str, debug: bool = False) -> bool:
         from PyQt6.QtWebEngineWidgets import QWebEngineView
         from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
+    # Tell Linux PulseAudio / PipeWire this is a stereo music app so Bluetooth headsets stay in A2DP stereo
+    os.environ.setdefault("PULSE_PROP_application.name", "MixDeck Studio")
+    os.environ.setdefault("PULSE_PROP_media.role", "music")
+
     app = QApplication(sys.argv)
     app.setApplicationName("MixDeck Studio")
+    if hasattr(app, "setDesktopFileName"):
+        app.setDesktopFileName("mixdeck-studio")
 
     icon_path = server.PUBLIC_DIR / ("icon.ico" if os.name == "nt" else "icon.svg")
     if icon_path.is_file():
@@ -395,6 +401,9 @@ def _run_qt_webengine(url: str, debug: bool = False) -> bool:
 
     fs_shortcut = QShortcut(QKeySequence("F11"), win)
     fs_shortcut.activated.connect(lambda: win.showNormal() if win.isFullScreen() else win.showFullScreen())
+
+    quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), win)
+    quit_shortcut.activated.connect(win.close)
 
     win.show()
     app.exec()
