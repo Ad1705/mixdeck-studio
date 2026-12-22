@@ -64,11 +64,9 @@ def _run_gtk_webkit(url: str, debug: bool = False) -> bool:
     except Exception:
         return False
 
-    # Tell Linux PulseAudio / PipeWire / WirePlumber this is a stereo music app so Bluetooth
-    # headsets stay in High-Quality A2DP stereo mode (and display cleanly as "MixDeck Studio")
+    # Tell Linux PulseAudio / PipeWire this is a stereo music app so Bluetooth headsets stay in A2DP stereo
     os.environ.setdefault("PULSE_PROP_application.name", "MixDeck Studio")
     os.environ.setdefault("PULSE_PROP_media.role", "music")
-    os.environ.setdefault("PIPEWIRE_PROPS", "{ application.name = \"MixDeck Studio\" media.role = \"Music\" }")
 
     GLib.set_prgname("MixDeckStudio")
     GLib.set_application_name("MixDeck Studio")

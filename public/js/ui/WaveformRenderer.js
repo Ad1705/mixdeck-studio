@@ -99,6 +99,7 @@ export class WaveformRenderer {
       const seekAt = (e) => {
         if (!deck.buffer) return;
         const rect = canvas.getBoundingClientRect();
+        if (!rect.width) return;
         const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         deck.seek(ratio * deck.duration);
         this._lastStateSig = '';
@@ -147,6 +148,7 @@ export class WaveformRenderer {
       const dx = e.clientX - lastX;
       lastX = e.clientX;
       const rect = this.parallelCanvas.getBoundingClientRect();
+      if (!rect.width) return;
       const secPerPx = this.visibleSeconds / rect.width;
       scrubDeck.seek(scrubDeck.getCurrentTime() - dx * secPerPx);
       this._lastStateSig = '';

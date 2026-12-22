@@ -122,6 +122,7 @@ export class JogWheel {
 
   _pointerToAngle(e) {
     const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { angle: 0, dist: 99 };
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const dx = e.clientX - cx;
@@ -217,7 +218,7 @@ export class JogWheel {
     }
 
     const bpmStr = hasBuf ? (blindMode ? '---' : deck.getEffectiveBpm().toFixed(1)) : '';
-    const hasArt = Boolean(this.showArtwork && this.artworkImg && this.artworkImg.complete);
+    const hasArt = Boolean(this.showArtwork && this.artworkImg && this.artworkImg.complete && this.artworkImg.naturalWidth > 0);
     const sig = `${hasBuf}|${Math.round(this.angle * 100)}|${bpmStr}|${deck.isPlaying}|${deck.loopActive}:${deck.loopBeats}|${deck.reverseHold}|${this.vinylMode}|${this._mode}|${hasArt}`;
     if (sig === this._lastDrawSig) return;
     this._lastDrawSig = sig;

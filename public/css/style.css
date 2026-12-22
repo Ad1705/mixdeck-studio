@@ -3650,12 +3650,16 @@ body.club-night-mode .topbar {
 .mix-guide-icon { font-size: 11px; flex-shrink: 0; }
 .mix-guide-text { color: var(--text-primary); font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mix-guide-pill { font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); color: #e2e8f0; flex-shrink: 0; }
-.mix-guide-bar.guide-good { border-color: rgba(0, 230, 118, 0.55); }
-.mix-guide-bar.guide-good .mix-guide-pill { background: rgba(0, 230, 118, 0.22); color: #69f0ae; }
-.mix-guide-bar.guide-action { border-color: rgba(0, 229, 255, 0.65); background: rgba(8, 22, 34, 0.88); }
-.mix-guide-bar.guide-action .mix-guide-pill { background: rgba(0, 229, 255, 0.24); color: var(--accent-a); }
-.mix-guide-bar.guide-warn { border-color: rgba(255, 171, 0, 0.7); background: rgba(34, 22, 6, 0.88); }
-.mix-guide-bar.guide-warn .mix-guide-pill { background: rgba(255, 171, 0, 0.25); color: #ffd54f; }
+.mix-guide-bar[data-tone="good"] { border-color: rgba(0, 230, 118, 0.6); background: rgba(6, 26, 18, 0.88); }
+.mix-guide-bar[data-tone="good"] .mix-guide-pill { background: rgba(0, 230, 118, 0.24); color: #69f0ae; }
+.mix-guide-bar[data-tone="go"],
+.mix-guide-bar[data-tone="ready"] { border-color: rgba(0, 229, 255, 0.68); background: rgba(8, 22, 34, 0.88); }
+.mix-guide-bar[data-tone="go"] .mix-guide-pill,
+.mix-guide-bar[data-tone="ready"] .mix-guide-pill { background: rgba(0, 229, 255, 0.24); color: var(--accent-a); }
+.mix-guide-bar[data-tone="warn"] { border-color: rgba(255, 171, 0, 0.72); background: rgba(34, 22, 6, 0.88); }
+.mix-guide-bar[data-tone="warn"] .mix-guide-pill { background: rgba(255, 171, 0, 0.26); color: #ffd54f; }
+.mix-guide-bar[data-tone="danger"] { border-color: rgba(255, 59, 92, 0.85); background: rgba(42, 8, 16, 0.92); }
+.mix-guide-bar[data-tone="danger"] .mix-guide-pill { background: rgba(255, 59, 92, 0.28); color: #ff8a9e; }
 
 /* ==================== SOUND COLOR FX BAR (#1) ==================== */
 .colorfx-bar {

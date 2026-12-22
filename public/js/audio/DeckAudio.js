@@ -412,7 +412,7 @@ export class DeckAudio {
    */
   triggerPitchPlay(semitones) {
     if (!this.buffer) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     const anchorHc = this.hotCues[this.pitchPlayAnchorCue] || this.hotCues.find(Boolean);
     const targetTime = anchorHc ? anchorHc.time : this.cuePoint;
     this.cuePreviewing = false;
@@ -789,7 +789,7 @@ export class DeckAudio {
 
   play() {
     if (!this.buffer) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
 
     // If latching from Cue Preview, just release preview lock
     if (this.cuePreviewing && this.isPlaying) {
@@ -851,7 +851,7 @@ export class DeckAudio {
   }
 
   seek(timeSec) {
-    if (!this.buffer) return;
+    if (!this.buffer || !Number.isFinite(timeSec)) return;
     const clamped = Math.max(0, Math.min(this.duration - 0.01, timeSec));
     if (this.isPlaying) {
       this._startSourceAt(clamped, this._activeSignedRate());

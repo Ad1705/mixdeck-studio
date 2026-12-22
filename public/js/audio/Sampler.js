@@ -39,7 +39,7 @@ export class Sampler {
   }
 
   trigger(name) {
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
 
     // Play user-loaded custom jingle/sample if assigned to this pad
     const custom = this.customBuffers.get(name);

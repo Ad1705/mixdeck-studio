@@ -176,7 +176,7 @@ export class AudioEngine {
       this.deckB.attachKeyLockNode(klB);
 
       const tap = new AudioWorkletNode(this.ctx, 'wav-tap-processor', { numberOfInputs: 1, numberOfOutputs: 0 });
-      this.limiter.connect(tap);
+      // Keep WAV tap disconnected until user actually starts recording (zero AudioWorklet overhead during playback!)
       tap.port.onmessage = (e) => {
         const d = e.data;
         if (!d) return;
@@ -185,15 +185,11 @@ export class AudioEngine {
           this._wavChunksR.push(d.r);
         }
         if (d.done && this._wavResolveStop) {
-          const resolve = this._wavResolveStop;
-          this._wavResolveStop = null;
-          const blob = this._encodeWavChunks(this._wavChunksL, this._wavChunksR, this.ctx.sampleRate);
-          this._wavChunksL = [];
-          this._wavChunksR = [];
-          resolve({ blob, ext: 'wav' });
+          this._finishWavRecording();
         }
       };
       this._wavTapNode = tap;
+      this._wavTapConnected = false;
       this.workletReady = true;
     } catch (err) {
       console.warn('[MixDeck AudioWorklet fallback]', err);
@@ -791,6 +787,20 @@ export class AudioEngine {
     return out;
   }
 
+  _finishWavRecording() {
+    clearTimeout(this._wavStopTimer);
+    if (this._wavTapNode && this._wavTapConnected) {
+      try { this.limiter.disconnect(this._wavTapNode); } catch (_) {}
+      this._wavTapConnected = false;
+    }
+    const resolve = this._wavResolveStop;
+    this._wavResolveStop = null;
+    const blob = this._encodeWavChunks(this._wavChunksL, this._wavChunksR, this.ctx.sampleRate);
+    this._wavChunksL = [];
+    this._wavChunksR = [];
+    if (resolve) resolve({ blob, ext: 'wav' });
+  }
+
   startRecording(preferWav = true) {
     if (this.isRecording) return false;
 
@@ -798,6 +808,12 @@ export class AudioEngine {
       this._wavChunksL = [];
       this._wavChunksR = [];
       this._recordingMode = 'wav';
+      if (!this._wavTapConnected) {
+        try {
+          this.limiter.connect(this._wavTapNode);
+          this._wavTapConnected = true;
+        } catch (_) {}
+      }
       this._wavTapNode.port.postMessage({ cmd: 'start' });
       this.isRecording = true;
       return true;
@@ -833,6 +849,11 @@ export class AudioEngine {
       return new Promise((resolve) => {
         this._wavResolveStop = resolve;
         this._wavTapNode.port.postMessage({ cmd: 'stop' });
+        // Safety fallback in case AudioContext was suspended when stopping REC
+        clearTimeout(this._wavStopTimer);
+        this._wavStopTimer = setTimeout(() => {
+          if (this._wavResolveStop) this._finishWavRecording();
+        }, 1200);
       });
     }
 
