@@ -69,6 +69,7 @@ export class DeckAudio {
     this.slipAnchorTrackTime = 0;
     this.keyLock = false;
     this.keyLockNode = null;
+    this._keyLockSpliced = false;
     this._loopRollActive = false;
     this._loopRollPrevSlip = false;
     this.pitchPlayMode = false;
@@ -350,15 +351,11 @@ export class DeckAudio {
 
   attachKeyLockNode(workletNode) {
     if (!workletNode || this.keyLockNode) return;
-    try {
-      this.sourceGain.disconnect(this.postKeyLock);
-      this.sourceGain.connect(workletNode);
-      workletNode.connect(this.postKeyLock);
-      this.keyLockNode = workletNode;
-      this._updateKeyLockParams();
-    } catch (_) {
-      try { this.sourceGain.connect(this.postKeyLock); } catch (_e) {}
-    }
+    // Keep direct sourceGain -> postKeyLock hardware bypass until Key Lock is actively needed!
+    // Prevents WebKit2GTK / Bluetooth AudioWorklet silence issues and saves CPU when MT is OFF.
+    this.keyLockNode = workletNode;
+    this._keyLockSpliced = false;
+    this._updateKeyLockParams();
   }
 
   setKeyLock(enabled) {
@@ -368,7 +365,31 @@ export class DeckAudio {
 
   _updateKeyLockParams() {
     if (!this.keyLockNode) return;
-    const active = this.keyLock && !this.scratching && !(this.pitchPlayMode && this.pitchPlaySemitones !== 0);
+    const active = Boolean(
+      this.keyLock
+      && !this.scratching
+      && !(this.pitchPlayMode && this.pitchPlaySemitones !== 0)
+      && Math.abs(this.pitchRatio - 1.0) >= 0.0025
+    );
+
+    // Dynamically splice KeyLock AudioWorklet ONLY when actively pitch-shifting!
+    if (active && !this._keyLockSpliced) {
+      try {
+        this.sourceGain.disconnect(this.postKeyLock);
+        this.sourceGain.connect(this.keyLockNode);
+        this.keyLockNode.connect(this.postKeyLock);
+        this._keyLockSpliced = true;
+      } catch (_) {
+        try { this.sourceGain.connect(this.postKeyLock); } catch (_e) {}
+        this._keyLockSpliced = false;
+      }
+    } else if (!active && this._keyLockSpliced) {
+      try { this.sourceGain.disconnect(this.keyLockNode); } catch (_) {}
+      try { this.keyLockNode.disconnect(this.postKeyLock); } catch (_) {}
+      try { this.sourceGain.connect(this.postKeyLock); } catch (_) {}
+      this._keyLockSpliced = false;
+    }
+
     const factor = active ? Math.max(0.5, Math.min(2.0, 1 / Math.max(0.5, this.pitchRatio))) : 1.0;
     const now = this.ctx.currentTime;
     try {

@@ -64,6 +64,12 @@ def _run_gtk_webkit(url: str, debug: bool = False) -> bool:
     except Exception:
         return False
 
+    # Tell Linux PulseAudio / PipeWire / WirePlumber this is a stereo music app so Bluetooth
+    # headsets stay in High-Quality A2DP stereo mode (and display cleanly as "MixDeck Studio")
+    os.environ.setdefault("PULSE_PROP_application.name", "MixDeck Studio")
+    os.environ.setdefault("PULSE_PROP_media.role", "music")
+    os.environ.setdefault("PIPEWIRE_PROPS", "{ application.name = \"MixDeck Studio\" media.role = \"Music\" }")
+
     GLib.set_prgname("MixDeckStudio")
     GLib.set_application_name("MixDeck Studio")
 
@@ -128,6 +134,10 @@ def _run_gtk_webkit(url: str, debug: bool = False) -> bool:
     dark_rgba = Gdk.RGBA(0.039, 0.047, 0.075, 1.0)
     webview = WebKit2.WebView.new_with_context(web_ctx)
     webview.set_background_color(dark_rgba)
+    try:
+        webview.set_is_muted(False)
+    except Exception:
+        pass
     _configure_settings(webview)
 
     # Native GTK Save File Dialog for exports (.wav, .zip, .xml, .json, .txt)

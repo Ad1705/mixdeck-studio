@@ -274,7 +274,19 @@ export class FeatureManager {
     const resetBtn = document.getElementById('btn-features-reset');
     const fullscreenBtn = document.getElementById('btn-toggle-fullscreen');
     const nightQuickBtn = document.getElementById('btn-toggle-night-quick');
+    const rebindAudioBtn = document.getElementById('btn-rebind-audio');
     const refreshAudioBtn = document.getElementById('btn-refresh-audio-outs');
+
+    if (rebindAudioBtn) {
+      rebindAudioBtn.addEventListener('click', async () => {
+        const ok = await this.app.engine.refreshAudioOutput();
+        this.app.showToast(
+          ok
+            ? '🔊 Sortie audio reconnectée (casque Bluetooth / sortie système par défaut) !'
+            : 'Cliquez sur PLAY pour réveiller la sortie audio.'
+        );
+      });
+    }
     const masterOutSel = document.getElementById('audio-out-master');
     const cueOutSel = document.getElementById('audio-out-cue');
     const exportProfBtn = document.getElementById('btn-profile-export');

@@ -11,7 +11,8 @@ import { Sampler } from './Sampler.js';
 export class AudioEngine {
   constructor() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+    // 'balanced' keeps low DJ latency while remaining 100% compatible with Bluetooth A2DP headsets on Linux/Windows
+    this.ctx = new AudioCtx({ latencyHint: 'balanced' });
 
     // Buses
     this.masterMixBus = this.ctx.createGain();
@@ -55,18 +56,28 @@ export class AudioEngine {
     this._specOut = { low: 0, mid: 0, high: 0, peak: 0 };
     this._masterMeterOut = { left: 0, right: 0 };
     this._hasUserUnlocked = false;
+    this._deviceBounceTimer = null;
     this.ctx.onstatechange = () => {
-      if (this._hasUserUnlocked && this.ctx.state === 'suspended') {
+      if (this._hasUserUnlocked && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
         this.ctx.resume().catch(() => {});
       }
     };
+    // Auto-recover audio routing when a Bluetooth headset or USB audio interface connects/switches
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        if (!this._hasUserUnlocked) return;
+        clearTimeout(this._deviceBounceTimer);
+        this._deviceBounceTimer = setTimeout(() => {
+          this.refreshAudioOutput().catch(() => {});
+        }, 350);
+      });
+    }
     this.limiter.connect(this.splitter);
     this.splitter.connect(this.analyserL, 0);
     this.splitter.connect(this.analyserR, 1);
 
-    // Recording destination (WebM fallback + optional AudioWorklet lossless WAV PCM tap)
-    this.recordDest = this.ctx.createMediaStreamDestination();
-    this.limiter.connect(this.recordDest);
+    // Recording destination (created lazily only if WebM fallback is used — avoids extra GStreamer/Bluetooth pipelines)
+    this.recordDest = null;
     this.mediaRecorder = null;
     this.recordedChunks = [];
     this.isRecording = false;
@@ -76,13 +87,9 @@ export class AudioEngine {
     this._wavChunksR = [];
     this._wavResolveStop = null;
 
-    // Dual Audio Output Routing (Master + dedicated Headphone Cue device via setSinkId)
-    this.cueStreamDest = this.ctx.createMediaStreamDestination();
-    this.cueBus.connect(this.cueStreamDest);
-    this._cueSinkEl = document.createElement('audio');
-    this._cueSinkEl.autoplay = true;
-    this._cueSinkEl.srcObject = this.cueStreamDest.stream;
-    this._cueSinkEl.muted = true;
+    // Dual Audio Output Routing (created lazily only when user picks a 2nd headphone sound card via setSinkId)
+    this.cueStreamDest = null;
+    this._cueSinkEl = null;
     this.dualCueActive = false;
     this.masterSinkId = '';
     this.cueSinkId = '';
@@ -242,9 +249,22 @@ export class AudioEngine {
     this.cueSinkId = deviceId || '';
     if (!this.cueSinkId) {
       this.dualCueActive = false;
-      this._cueSinkEl.muted = true;
+      if (this._cueSinkEl) {
+        this._cueSinkEl.muted = true;
+        try { this._cueSinkEl.pause(); } catch (_) {}
+      }
       this._updateMonitoringGains();
       return true;
+    }
+    if (!this.cueStreamDest) {
+      this.cueStreamDest = this.ctx.createMediaStreamDestination();
+      this.cueBus.connect(this.cueStreamDest);
+    }
+    if (!this._cueSinkEl) {
+      this._cueSinkEl = document.createElement('audio');
+      this._cueSinkEl.autoplay = true;
+      this._cueSinkEl.srcObject = this.cueStreamDest.stream;
+      this._cueSinkEl.muted = true;
     }
     if (typeof this._cueSinkEl.setSinkId === 'function') {
       await this._cueSinkEl.setSinkId(this.cueSinkId);
@@ -258,9 +278,30 @@ export class AudioEngine {
     return false;
   }
 
+  /**
+   * Force le système audio (PipeWire / PulseAudio / Bluetooth / WASAPI) à ré-attacher
+   * la sortie audio par défaut (utile après connexion d'un casque Bluetooth en cours de session).
+   */
+  async refreshAudioOutput() {
+    this._hasUserUnlocked = true;
+    try {
+      if (typeof this.ctx.setSinkId === 'function' && !this.masterSinkId) {
+        await this.ctx.setSinkId('');
+      }
+    } catch (_) {}
+    try {
+      if (this.ctx.state === 'running') {
+        await this.ctx.suspend();
+        await new Promise((r) => setTimeout(r, 90));
+      }
+      await this.ctx.resume();
+    } catch (_) {}
+    return this.ctx.state === 'running';
+  }
+
   async resume() {
     this._hasUserUnlocked = true;
-    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+    if (this.ctx.state !== 'running') {
       try {
         await this.ctx.resume();
       } catch (_) {}
@@ -324,7 +365,9 @@ export class AudioEngine {
       this.splitCueOutGain.gain.setTargetAtTime(0, now, 0.015);
       this.normalMasterOut.gain.setTargetAtTime(1.0, now, 0.015);
       this.normalCueOut.gain.setTargetAtTime(0.0, now, 0.015);
-      this._cueSinkEl.volume = Math.max(0, Math.min(1, this.cueVolume));
+      if (this._cueSinkEl) {
+        this._cueSinkEl.volume = Math.max(0, Math.min(1, this.cueVolume));
+      }
       return;
     }
 
@@ -761,6 +804,10 @@ export class AudioEngine {
     }
 
     if (typeof MediaRecorder === 'undefined') return false;
+    if (!this.recordDest) {
+      this.recordDest = this.ctx.createMediaStreamDestination();
+      this.limiter.connect(this.recordDest);
+    }
     this._recordingMode = 'webm';
     this.recordedChunks = [];
     const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
