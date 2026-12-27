@@ -318,6 +318,92 @@ function buildRolandDj202Preset() {
   return m;
 }
 
+/**
+ * Mapping USB-MIDI officiel Numark Party Mix / Party Mix MKII (Serato DJ Lite).
+ * - Platine 1 (A) : Ch 1 (0) transport/jog/pitch/EQ(2-band)+Filter + Ch 5 (4) 4 Pads
+ * - Platine 2 (B) : Ch 2 (1) transport/jog/pitch/EQ(2-band)+Filter + Ch 6 (5) 4 Pads
+ * - Mixer global : Ch 16 (15) Crossfader & Master
+ */
+function buildNumarkPartyMix2Preset() {
+  const m = {};
+  const addDeck = (prefix, ch, padCh) => {
+    m[`${prefix}.play`] = { kind: 'note', ch, num: 0x00 };
+    m[`${prefix}.cue`] = { kind: 'note', ch, num: 0x01 };
+    m[`${prefix}.sync`] = { kind: 'note', ch, num: 0x02 };
+    m[`${prefix}.jog.touch`] = { kind: 'note', ch, num: 0x06 };
+    m[`${prefix}.pfl`] = { kind: 'note', ch, num: 0x1b };
+
+    m[`${prefix}.jog.turn`] = { kind: 'cc', ch, num: 0x06, jogMode: 'twos' };
+    m[`${prefix}.pitch`] = { kind: 'cc', ch, num: 0x09 };
+    m[`${prefix}.trim`] = { kind: 'cc', ch, num: 0x16 };
+    m[`${prefix}.eq.high`] = { kind: 'cc', ch, num: 0x17 };
+    m[`${prefix}.eq.low`] = { kind: 'cc', ch, num: 0x19 };
+    m[`${prefix}.filter`] = { kind: 'cc', ch, num: 0x1a };
+    m[`${prefix}.fader`] = { kind: 'cc', ch, num: 0x1c };
+
+    // 4 Performance Pads (Cue / Loop / Sampler / Effect)
+    for (let i = 0; i < 4; i++) {
+      m[`${prefix}.hotcue.${i}`] = { kind: 'note', ch: padCh, num: 0x14 + i };
+    }
+    m[`${prefix}.loop.4`] = { kind: 'note', ch: padCh, num: 0x20 };
+    m[`${prefix}.loop.exit`] = { kind: 'note', ch: padCh, num: 0x21 };
+  };
+
+  addDeck('deckA', 0, 4);
+  addDeck('deckB', 1, 5);
+
+  m['mixer.crossfader'] = { kind: 'cc', ch: 15, num: 0x08 };
+  m['mixer.master'] = { kind: 'cc', ch: 15, num: 0x0a };
+  m['mixer.cueVol'] = { kind: 'cc', ch: 15, num: 0x0c };
+  return m;
+}
+
+/**
+ * Mapping USB-MIDI Native Instruments Traktor Kontrol S4 MK3 (Mode MIDI).
+ * - Deck A : Ch 1 (0) transport/jog/pitch/loops + Ch 5 (4) 8 RGB Pads
+ * - Deck B : Ch 2 (1) transport/jog/pitch/loops + Ch 6 (5) 8 RGB Pads
+ * - Mixer & Mixer FX : Ch 3 (2)
+ */
+function buildTraktorS4Mk3Preset() {
+  const m = {};
+  const addDeck = (prefix, ch, padCh) => {
+    m[`${prefix}.play`] = { kind: 'note', ch, num: 0x00 };
+    m[`${prefix}.cue`] = { kind: 'note', ch, num: 0x01 };
+    m[`${prefix}.sync`] = { kind: 'note', ch, num: 0x02 };
+    m[`${prefix}.vinyl`] = { kind: 'note', ch, num: 0x03 };
+    m[`${prefix}.pfl`] = { kind: 'note', ch, num: 0x04 };
+    m[`${prefix}.jog.touch`] = { kind: 'note', ch, num: 0x06 };
+    m[`${prefix}.loop.4`] = { kind: 'note', ch, num: 0x10 };
+    m[`${prefix}.loop.in`] = { kind: 'note', ch, num: 0x11 };
+    m[`${prefix}.loop.out`] = { kind: 'note', ch, num: 0x12 };
+    m[`${prefix}.loop.exit`] = { kind: 'note', ch, num: 0x13 };
+
+    m[`${prefix}.jog.turn`] = { kind: 'cc', ch, num: 0x06, jogMode: 'twos' };
+    m[`${prefix}.pitch`] = { kind: 'cc', ch, num: 0x09 };
+    m[`${prefix}.trim`] = { kind: 'cc', ch, num: 0x10 };
+    m[`${prefix}.eq.high`] = { kind: 'cc', ch, num: 0x11 };
+    m[`${prefix}.eq.mid`] = { kind: 'cc', ch, num: 0x12 };
+    m[`${prefix}.eq.low`] = { kind: 'cc', ch, num: 0x13 };
+    m[`${prefix}.filter`] = { kind: 'cc', ch, num: 0x14 };
+    m[`${prefix}.fader`] = { kind: 'cc', ch, num: 0x15 };
+
+    for (let i = 0; i < 8; i++) {
+      m[`${prefix}.hotcue.${i}`] = { kind: 'note', ch: padCh, num: i };
+    }
+  };
+
+  addDeck('deckA', 0, 4);
+  addDeck('deckB', 1, 5);
+
+  m['mixer.crossfader'] = { kind: 'cc', ch: 2, num: 0x00 };
+  m['mixer.master'] = { kind: 'cc', ch: 2, num: 0x01 };
+  m['mixer.cueMix'] = { kind: 'cc', ch: 2, num: 0x02 };
+  m['mixer.cueVol'] = { kind: 'cc', ch: 2, num: 0x03 };
+  m['mixer.fx.toggle'] = { kind: 'note', ch: 2, num: 0x0a };
+  m['mixer.fx.level'] = { kind: 'cc', ch: 2, num: 0x0a };
+  return m;
+}
+
 export const MIDI_PRESETS = {
   pioneer_ddj_flx4: {
     name: 'Pioneer DDJ-FLX4 / 400 / GRV6 / REV1 / 1000',
@@ -326,6 +412,10 @@ export const MIDI_PRESETS = {
   pioneer_ddj_200: {
     name: 'Pioneer DDJ-200',
     map: buildPioneerPreset(true),
+  },
+  numark_partymix_2: {
+    name: 'Numark Party Mix / Party Mix MKII (Serato)',
+    map: buildNumarkPartyMix2Preset(),
   },
   numark_mixtrack_3: {
     name: 'Numark Mixtrack 3 / Pro 3 (Serato)',
@@ -338,6 +428,10 @@ export const MIDI_PRESETS = {
   roland_dj_202: {
     name: 'Roland DJ-202 (Serato)',
     map: buildRolandDj202Preset(),
+  },
+  traktor_s4_mk3: {
+    name: 'Traktor Kontrol S4 MK3 (Mode MIDI)',
+    map: buildTraktorS4Mk3Preset(),
   },
   custom: {
     name: 'Générique / Vide (MIDI Learn 1 clic)',
@@ -525,7 +619,11 @@ export class MidiManager {
 
   _maybeAutoSelectPreset(deviceName) {
     const name = String(deviceName || '').toUpperCase();
-    if ((name.includes('INPULSE') || name.includes('HERCULES')) && this.presetId !== 'hercules_inpulse_500') {
+    if ((name.includes('PARTY MIX') || name.includes('PARTYMIX')) && this.presetId !== 'numark_partymix_2') {
+      this.applyPreset('numark_partymix_2', false);
+    } else if ((name.includes('KONTROL S4') || name.includes('TRAKTOR')) && this.presetId !== 'traktor_s4_mk3') {
+      this.applyPreset('traktor_s4_mk3', false);
+    } else if ((name.includes('INPULSE') || name.includes('HERCULES')) && this.presetId !== 'hercules_inpulse_500') {
       this.applyPreset('hercules_inpulse_500', false);
     } else if ((name.includes('DJ-202') || name.includes('ROLAND')) && this.presetId !== 'roland_dj_202') {
       this.applyPreset('roland_dj_202', false);

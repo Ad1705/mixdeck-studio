@@ -1730,20 +1730,69 @@ class MixDeckApp {
 
     const MODEL_INFO = {
       minimal: '🎛️ Pioneer DDJ-200 : grands Jog Wheels, Play/Cue/Sync, Pitch, EQ 3 bandes & Crossfader',
+      numark_partymix2: '🎉 Numark Party Mix MKII : rampe 3 LEDs Party Lights réactives au beat, plateaux chrome tactiles, EQ 2 bandes + Filtre & 4 Pads',
       serato_mix3: '💿 Numark Mixtrack 3 / Pro 3 (Serato) : Pitch Faders 100mm en miroir, 8 Pads (2×4), Filtre, Beat FX & Sampler',
       pioneer_rev1: '🎚️ Pioneer DDJ-REV1 (Battle) : Pitch Fader HORIZONTAL en haut façon platines vinyles, grand Jog Scratch, Stems & 8 Pads',
       hercules_500: '🟡 Hercules DJControl Inpulse 500 : finition métal doré, Pitch en miroir, Boucles, Stems, Filtre & 8 Pads (2×4)',
       roland_202: '🥁 Roland DJ-202 (Serato) : look AIRA vert/ambre, Sampler 8 pads TR-808/909 mis en avant, Stems & 8 Hot Cues',
       club: '🎧 Pioneer DDJ-FLX4 / 400 : 4 Hot Cues, Auto-Loop, Filtre Color FX, EQ Kill & Beat FX',
       pioneer_grv6: '🚀 AlphaTheta / Pioneer DDJ-GRV6 : Groove Circuit (Stems) au-dessus du Jog CDJ, CUE/PLAY ronds, Pitch à droite & 8 Pads',
-      performance: '🔥 Traktor Kontrol S4 : 8 Hot Cues, Stems Hybrides, Beat Jump, Slip & Sampler',
+      traktor_s4mk3: '🔥 Traktor Kontrol S4 MK3 : plateaux Haptic Drive à anneau LED RGB, écrans OLED, Mixer FX colorés, Stems & 8 Pads',
       pro: '⚡ Pioneer CDJ-3000 + DJM-900NXS2 : 100 % des contrôles club (Beatgrid Shift, Brake, Split Mono…)',
     };
 
+    const HW_BADGES = {
+      numark_partymix2: 'NUMARK · PARTY MIX MKII · 2-CH SERATO',
+      traktor_s4mk3: 'TRAKTOR KONTROL S4 MK3 · HAPTIC DRIVE',
+    };
+
+    const hwBadgeEl = document.getElementById('hw-chassis-badge');
+
+    // Built-in Numark Party Mix MKII 3-dome RGB Light Show mode cycler
+    this._partyLightsMode = 'beat'; // 'beat' | 'party' | 'solid' | 'off'
+    this._partyLightBar = document.getElementById('partymix-lightbar');
+    this._partyDomes = [
+      document.getElementById('pm-dome-1'),
+      document.getElementById('pm-dome-2'),
+      document.getElementById('pm-dome-3'),
+    ];
+    this._lastPartyLightMs = 0;
+    const lightsBtn = document.getElementById('btn-partymix-lights');
+    if (lightsBtn) {
+      const modes = [
+        { id: 'beat', label: '💡 LIGHTS : BEAT' },
+        { id: 'party', label: '🌈 LIGHTS : PARTY' },
+        { id: 'solid', label: '✨ LIGHTS : FIXE' },
+        { id: 'off', label: '⭘ LIGHTS : OFF' },
+      ];
+      lightsBtn.addEventListener('click', () => {
+        const idx = modes.findIndex((m) => m.id === this._partyLightsMode);
+        const next = modes[(idx + 1) % modes.length];
+        this._partyLightsMode = next.id;
+        lightsBtn.textContent = next.label;
+        lightsBtn.classList.toggle('active', next.id !== 'off');
+        this._tickPartyMixLights(performance.now(), true);
+      });
+    }
+
     const applyModel = (model, silent = false) => {
-      const valid = MODEL_INFO[model] ? model : 'club';
+      // Seamless migration for users who previously saved 'performance'
+      const normalized = model === 'performance' ? 'traktor_s4mk3' : model;
+      const valid = MODEL_INFO[normalized] ? normalized : 'club';
+      this.currentDeckModel = valid;
       appEl.dataset.deckModel = valid;
       selectEl.value = valid;
+      if (hwBadgeEl) {
+        hwBadgeEl.textContent = HW_BADGES[valid] || '';
+      }
+      // Switch custom hardware Jog Wheel rendering (Haptic Drive S4 MK3 / Chrome Party Mix MKII / Default)
+      const jogStyle = valid === 'traktor_s4mk3'
+        ? 'traktor_s4mk3'
+        : valid === 'numark_partymix2'
+          ? 'numark_partymix2'
+          : 'default';
+      this.jogA.setVisualStyle(jogStyle);
+      this.jogB.setVisualStyle(jogStyle);
       try {
         localStorage.setItem('mixdeck_deck_model_v1', valid);
       } catch (_) {}
@@ -1753,6 +1802,9 @@ class MixDeckApp {
         this.jogA._resize();
         this.jogB._resize();
         this.waveforms._lastStateSig = '';
+        if (valid === 'numark_partymix2') {
+          this._tickPartyMixLights(performance.now(), true);
+        }
       });
 
       if (!silent) {
@@ -1829,9 +1881,9 @@ class MixDeckApp {
 
     openBtn.addEventListener('click', () => {
       const curModel = document.getElementById('app')?.dataset.deckModel || 'club';
-      const defaultTarget = curModel === 'performance'
+      const defaultTarget = curModel === 'traktor_s4mk3'
         ? 'traktor'
-        : ['serato_mix3', 'pioneer_rev1', 'roland_202'].includes(curModel)
+        : ['numark_partymix2', 'serato_mix3', 'pioneer_rev1', 'roland_202'].includes(curModel)
           ? 'serato_denon'
           : curModel === 'hercules_500'
             ? 'virtualdj'
@@ -3248,6 +3300,9 @@ class MixDeckApp {
           }
           this._updatePhaseMeter();
           this.mixGuide?.tick(nowMs);
+          if (this.currentDeckModel === 'numark_partymix2') {
+            this._tickPartyMixLights(nowMs, false);
+          }
 
           if (this.engine.isRecording) {
             const elapsedSec = (nowMs - this.recStartTime) / 1000;
@@ -3290,6 +3345,60 @@ class MixDeckApp {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+  }
+
+  _tickPartyMixLights(nowMs, force = false) {
+    if (!this._partyDomes || !this._partyLightBar) return;
+    if (!force && nowMs - this._lastPartyLightMs < 55) return;
+    this._lastPartyLightMs = nowMs;
+
+    const mode = this._partyLightsMode || 'beat';
+    if (mode === 'off') {
+      for (const d of this._partyDomes) {
+        if (!d) continue;
+        d.style.setProperty('--dome-color', '#1e222c');
+        d.style.setProperty('--dome-glow', '0');
+      }
+      this._partyLightBar.style.setProperty('--pm-ambient-op', '0');
+      return;
+    }
+
+    const palette = ['#ff1744', '#00e676', '#00b0ff', '#ffea00', '#d500f9', '#ff6d00'];
+    const playing = this.engine.deckA.isPlaying || this.engine.deckB.isPlaying;
+    const spec = playing ? this.engine.getSpectrumBands() : { low: 0.25, mid: 0.22, high: 0.2, peak: 0.25 };
+
+    if (mode === 'solid') {
+      const fixedCols = ['#ff1744', '#00e676', '#00b0ff'];
+      this._partyDomes.forEach((d, i) => {
+        if (!d) return;
+        d.style.setProperty('--dome-color', fixedCols[i]);
+        d.style.setProperty('--dome-glow', '0.78');
+      });
+      this._partyLightBar.style.setProperty('--pm-ambient', 'rgba(0, 230, 118, 0.22)');
+      this._partyLightBar.style.setProperty('--pm-ambient-op', '0.65');
+      return;
+    }
+
+    // Beat-synced or Party-chase color stepping
+    const activeDeck = this.engine.deckA.isPlaying ? this.engine.deckA : (this.engine.deckB.isPlaying ? this.engine.deckB : null);
+    const beatIdx = activeDeck && activeDeck.baseBpm
+      ? Math.floor((activeDeck.getCurrentTime() * activeDeck.getEffectiveBpm()) / 60)
+      : Math.floor(nowMs / 480);
+
+    const step = mode === 'party' ? Math.floor(nowMs / 260) : beatIdx;
+    const bands = [spec.low, spec.mid, spec.high];
+
+    this._partyDomes.forEach((d, i) => {
+      if (!d) return;
+      const col = palette[(step + i * 2) % palette.length];
+      const energy = playing ? Math.min(1, 0.28 + bands[i] * 0.95) : (0.35 + 0.2 * Math.sin(nowMs / 500 + i * 2));
+      d.style.setProperty('--dome-color', col);
+      d.style.setProperty('--dome-glow', energy.toFixed(2));
+    });
+
+    const leadCol = palette[step % palette.length];
+    this._partyLightBar.style.setProperty('--pm-ambient', `${leadCol}38`);
+    this._partyLightBar.style.setProperty('--pm-ambient-op', (playing ? 0.45 + spec.peak * 0.55 : 0.35).toFixed(2));
   }
 
   _tickPartyVisualizer(nowMs) {

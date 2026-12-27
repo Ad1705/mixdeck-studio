@@ -21,13 +21,14 @@
           <select id="deck-model-select" class="model-select">
             <optgroup label="Contrôleurs DJ">
               <option value="minimal">🎛️ Pioneer DDJ-200</option>
+              <option value="numark_partymix2">🎉 Numark Party Mix MKII</option>
               <option value="serato_mix3">💿 Mixtrack 3 (Serato)</option>
               <option value="pioneer_rev1">🎚️ Pioneer DDJ-REV1</option>
               <option value="hercules_500">🟡 Hercules Inpulse 500</option>
               <option value="roland_202">🥁 Roland DJ-202</option>
               <option value="club" selected>🎧 Pioneer DDJ-FLX4 / 400</option>
               <option value="pioneer_grv6">🚀 AlphaTheta DDJ-GRV6</option>
-              <option value="performance">🔥 Traktor Kontrol S4</option>
+              <option value="traktor_s4mk3">🔥 Traktor Kontrol S4 MK3</option>
             </optgroup>
             <optgroup label="Régie Club Pro">
               <option value="pro">⚡ CDJ-3000 + DJM-900</option>
@@ -93,6 +94,20 @@
         <span id="mix-guide-pill" class="mix-guide-pill mono">PRÊT</span>
       </div>
     </section>
+
+    <!-- ==================== NUMARK PARTY MIX MKII BUILT-IN RGB LED LIGHT SHOW ==================== -->
+    <div id="partymix-lightbar" class="partymix-lightbar" title="Jeux de lumières LED RGB intégrés du Numark Party Mix MKII (synchronisés au beat)">
+      <div class="pm-brand-tag">
+        <span class="pm-logo">NUMARK</span>
+        <span class="pm-sub">PARTY MIX MKII · BUILT-IN LED LIGHT SHOW</span>
+      </div>
+      <div class="pm-domes">
+        <div class="pm-dome" id="pm-dome-1"><span class="pm-dome-core"></span></div>
+        <div class="pm-dome" id="pm-dome-2"><span class="pm-dome-core"></span></div>
+        <div class="pm-dome" id="pm-dome-3"><span class="pm-dome-core"></span></div>
+      </div>
+      <button id="btn-partymix-lights" class="micro-btn pm-lights-btn active" title="Changer le mode des 3 LEDs Party Lights (Beat / Party / Fixe / Off)">💡 LIGHTS : BEAT</button>
+    </div>
 
     <!-- ==================== MAIN DJ CONSOLE (DECK A | MIXER | DECK B) ==================== -->
     <main class="console-grid">
@@ -262,6 +277,9 @@
 
       <!-- ==================== CENTER 2-CHANNEL DJM MIXER ==================== -->
       <section class="mixer" id="mixer">
+        <!-- Hardware Model Faceplate Silkscreen Badge -->
+        <div class="hw-chassis-badge" id="hw-chassis-badge"></div>
+
         <!-- Optional Dancefloor Crowd Energy Meter (toggleable in Options) -->
         <div class="crowd-meter-bar" id="crowd-meter-bar" title="Jauge d'ambiance dancefloor réactive à vos transitions (activable dans Options)">
           <span class="section-tag">AMBIANCE</span>
@@ -323,7 +341,7 @@
               <div id="knob-a-high"></div>
               <button class="kill-btn" data-deck="A" data-band="high" title="Couper les Aigus (Kill)">K</button>
             </div>
-            <div class="eq-row">
+            <div class="eq-row eq-row-mid">
               <div id="knob-a-mid"></div>
               <button class="kill-btn" data-deck="A" data-band="mid" title="Couper les Médiums (Kill)">K</button>
             </div>
@@ -375,7 +393,7 @@
               <button class="kill-btn" data-deck="B" data-band="high" title="Couper les Aigus (Kill)">K</button>
               <div id="knob-b-high"></div>
             </div>
-            <div class="eq-row">
+            <div class="eq-row eq-row-mid">
               <button class="kill-btn" data-deck="B" data-band="mid" title="Couper les Médiums (Kill)">K</button>
               <div id="knob-b-mid"></div>
             </div>
@@ -887,26 +905,27 @@
         <div class="modal-header">
           <div class="sc-modal-title-row">
             <h2>🎓 Académie DJ — Tutoriels par Platine &amp; Exercices Pratiques</h2>
-            <span id="academy-progress-summary" class="sc-conn-badge connected">Progression : 0/9 tutoriels · 0/16 exercices</span>
+            <span id="academy-progress-summary" class="sc-conn-badge connected">Progression : 0/10 tutoriels · 0/17 exercices</span>
           </div>
           <button id="btn-close-academy" class="modal-close">✕</button>
         </div>
         <div class="modal-body academy-modal-body">
           <div class="academy-toolbar">
             <div class="keys-tabs">
-              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (9 platines)</button>
-              <button class="keys-tab-btn academy-tab-btn" data-tab="exercises">🎯 Exercices pratiques (16 défis)</button>
+              <button class="keys-tab-btn academy-tab-btn active" data-tab="tutorials">📖 Tutoriels guidés (10 platines)</button>
+              <button class="keys-tab-btn academy-tab-btn" data-tab="exercises">🎯 Exercices pratiques (17 défis)</button>
             </div>
             <div class="academy-model-filters">
               <button class="lib-filter-btn academy-model-pill active" data-model="all">Toutes</button>
               <button class="lib-filter-btn academy-model-pill" data-model="minimal">DDJ-200</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="numark_partymix2">Party Mix MKII</button>
               <button class="lib-filter-btn academy-model-pill" data-model="serato_mix3">Mixtrack 3</button>
               <button class="lib-filter-btn academy-model-pill" data-model="pioneer_rev1">DDJ-REV1</button>
               <button class="lib-filter-btn academy-model-pill" data-model="hercules_500">Inpulse 500</button>
               <button class="lib-filter-btn academy-model-pill" data-model="roland_202">Roland 202</button>
               <button class="lib-filter-btn academy-model-pill" data-model="club">DDJ-FLX4</button>
               <button class="lib-filter-btn academy-model-pill" data-model="pioneer_grv6">DDJ-GRV6</button>
-              <button class="lib-filter-btn academy-model-pill" data-model="performance">Traktor S4</button>
+              <button class="lib-filter-btn academy-model-pill" data-model="traktor_s4mk3">Traktor S4 MK3</button>
               <button class="lib-filter-btn academy-model-pill" data-model="pro">CDJ-3000</button>
             </div>
           </div>
@@ -1089,9 +1108,11 @@
               <select id="midi-preset-select" class="fx-select" title="Choisir un préréglage de contrôleur USB-MIDI">
                 <option value="pioneer_ddj_flx4">Profil : Pioneer DDJ-FLX4 / 400 / GRV6 / REV1 / 1000</option>
                 <option value="pioneer_ddj_200">Profil : Pioneer DDJ-200</option>
+                <option value="numark_partymix_2">Profil : Numark Party Mix / Party Mix MKII (Serato)</option>
                 <option value="numark_mixtrack_3">Profil : Numark Mixtrack 3 / Pro 3 (Serato)</option>
                 <option value="hercules_inpulse_500">Profil : Hercules DJControl Inpulse 500</option>
                 <option value="roland_dj_202">Profil : Roland DJ-202 (Serato)</option>
+                <option value="traktor_s4_mk3">Profil : Traktor Kontrol S4 MK3 (Mode MIDI)</option>
                 <option value="custom">Profil : Générique / Vide (MIDI Learn)</option>
               </select>
               <label class="keys-badge-toggle" title="Inverser le sens du Pitch Fader si + est en haut sur votre contrôleur">

@@ -2567,45 +2567,50 @@ body.show-key-badges .key-hint-badge {
   height: 232px;
 }
 
-/* --- SHARED MIRRORED HORIZONTAL TRANSPORT & 2×4 PADS (Mixtrack 3, Inpulse 500, Roland DJ-202, Traktor S4) --- */
+/* --- SHARED MIRRORED HORIZONTAL TRANSPORT & 2×4 PADS (Party Mix MKII, Mixtrack 3, Inpulse 500, Roland DJ-202, Traktor S4 MK3) --- */
+.dj-app[data-deck-model="numark_partymix2"] .transport-row,
 .dj-app[data-deck-model="serato_mix3"] .transport-row,
 .dj-app[data-deck-model="hercules_500"] .transport-row,
 .dj-app[data-deck-model="roland_202"] .transport-row,
-.dj-app[data-deck-model="performance"] .transport-row {
+.dj-app[data-deck-model="traktor_s4mk3"] .transport-row {
   justify-content: space-between;
   gap: 8px;
 }
 
+.dj-app[data-deck-model="numark_partymix2"] .transport-btn,
 .dj-app[data-deck-model="serato_mix3"] .transport-btn,
 .dj-app[data-deck-model="hercules_500"] .transport-btn,
 .dj-app[data-deck-model="roland_202"] .transport-btn,
-.dj-app[data-deck-model="performance"] .transport-btn {
+.dj-app[data-deck-model="traktor_s4mk3"] .transport-btn {
   flex: 1;
   height: 35px;
   border-radius: 5px;
 }
 
+.dj-app[data-deck-model="numark_partymix2"] .sync-btn,
 .dj-app[data-deck-model="serato_mix3"] .sync-btn,
 .dj-app[data-deck-model="hercules_500"] .sync-btn,
 .dj-app[data-deck-model="roland_202"] .sync-btn,
-.dj-app[data-deck-model="performance"] .sync-btn { order: 1; }
+.dj-app[data-deck-model="traktor_s4mk3"] .sync-btn { order: 1; }
 
+.dj-app[data-deck-model="numark_partymix2"] .cue-btn,
 .dj-app[data-deck-model="serato_mix3"] .cue-btn,
 .dj-app[data-deck-model="hercules_500"] .cue-btn,
 .dj-app[data-deck-model="roland_202"] .cue-btn,
-.dj-app[data-deck-model="performance"] .cue-btn { order: 2; }
+.dj-app[data-deck-model="traktor_s4mk3"] .cue-btn { order: 2; }
 
+.dj-app[data-deck-model="numark_partymix2"] .play-btn,
 .dj-app[data-deck-model="serato_mix3"] .play-btn,
 .dj-app[data-deck-model="hercules_500"] .play-btn,
 .dj-app[data-deck-model="roland_202"] .play-btn,
-.dj-app[data-deck-model="performance"] .play-btn { order: 3; }
+.dj-app[data-deck-model="traktor_s4mk3"] .play-btn { order: 3; }
 
 .dj-app[data-deck-model="serato_mix3"] .hotcue-grid,
 .dj-app[data-deck-model="pioneer_rev1"] .hotcue-grid,
 .dj-app[data-deck-model="hercules_500"] .hotcue-grid,
 .dj-app[data-deck-model="roland_202"] .hotcue-grid,
 .dj-app[data-deck-model="pioneer_grv6"] .hotcue-grid,
-.dj-app[data-deck-model="performance"] .hotcue-grid,
+.dj-app[data-deck-model="traktor_s4mk3"] .hotcue-grid,
 .dj-app[data-deck-model="pro"] .hotcue-grid {
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
@@ -2616,9 +2621,307 @@ body.show-key-badges .key-hint-badge {
 .dj-app[data-deck-model="hercules_500"] .hotcue-pad,
 .dj-app[data-deck-model="roland_202"] .hotcue-pad,
 .dj-app[data-deck-model="pioneer_grv6"] .hotcue-pad,
-.dj-app[data-deck-model="performance"] .hotcue-pad,
+.dj-app[data-deck-model="traktor_s4mk3"] .hotcue-pad,
 .dj-app[data-deck-model="pro"] .hotcue-pad {
   height: 30px;
+}
+
+/* --- HARDWARE SILKSCREEN BADGE & NUMARK PARTY MIX MKII RGB LED LIGHT BAR --- */
+.hw-chassis-badge {
+  display: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.partymix-lightbar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 14px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1b1d24 0%, #0d0e13 100%);
+  border: 1px solid rgba(229, 25, 55, 0.38);
+  box-shadow: 0 3px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  position: relative;
+  overflow: hidden;
+}
+
+.partymix-lightbar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, var(--pm-ambient, rgba(229, 25, 55, 0.14)) 0%, transparent 72%);
+  opacity: var(--pm-ambient-op, 0.55);
+  transition: opacity 0.12s ease;
+}
+
+.pm-brand-tag {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.pm-logo {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: #ffffff;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #e51937 0%, #b91029 100%);
+  box-shadow: 0 0 10px rgba(229, 25, 55, 0.45);
+}
+
+.pm-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #cbd5e1;
+}
+
+.pm-domes {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  flex: 1;
+  position: relative;
+  z-index: 1;
+}
+
+.pm-dome {
+  width: 58px;
+  height: 22px;
+  border-radius: 12px 12px 6px 6px;
+  background: radial-gradient(circle at 50% 42%, var(--dome-color, #ff2244) 0%, rgba(16, 18, 26, 0.92) 78%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 0 calc(8px + var(--dome-glow, 0.5) * 18px) var(--dome-color, #ff2244),
+    inset 0 2px 5px rgba(255, 255, 255, 0.35),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition: box-shadow 0.08s ease, border-color 0.08s ease;
+}
+
+.pm-dome::before {
+  content: '';
+  position: absolute;
+  inset: 1px 3px;
+  border-radius: 10px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0px,
+    rgba(255, 255, 255, 0.22) 2px,
+    transparent 2px,
+    transparent 7px
+  );
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.pm-dome-core {
+  width: 20px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: calc(0.28 + var(--dome-glow, 0.45) * 0.72);
+  filter: blur(2.5px);
+  transform: scale(calc(0.85 + var(--dome-glow, 0.4) * 0.45));
+  transition: transform 0.08s ease, opacity 0.08s ease;
+}
+
+.pm-lights-btn {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-color: rgba(229, 25, 55, 0.6);
+  color: #fecdd3;
+  background: rgba(229, 25, 55, 0.16);
+}
+
+.pm-lights-btn.active {
+  border-color: #ff2244;
+  color: #ffffff;
+  background: rgba(229, 25, 55, 0.34);
+  box-shadow: 0 0 10px rgba(229, 25, 55, 0.45);
+}
+
+/* --- 2b. NUMARK PARTY MIX MKII (3 Dômes LED RGB, Plateaux Chrome, EQ 2 Bandes HIGH/LOW + Filtre, 4 Pads 1×4) --- */
+.dj-app[data-deck-model="numark_partymix2"] .partymix-lightbar {
+  display: flex;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .hw-chassis-badge {
+  display: block;
+  color: #f8fafc;
+  background: linear-gradient(90deg, rgba(229, 25, 55, 0.22), rgba(15, 17, 23, 0.9), rgba(229, 25, 55, 0.22));
+  border: 1px solid rgba(229, 25, 55, 0.45);
+  letter-spacing: 2px;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .model-select {
+  border-color: #e51937;
+  color: #fecdd3;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .console-grid {
+  grid-template-columns: minmax(0, 1fr) 292px minmax(0, 1fr);
+}
+
+/* Hide controls absent from physical Numark Party Mix MKII (2-band EQ only: NO MID knob!) */
+.dj-app[data-deck-model="numark_partymix2"] .eq-row-mid,
+.dj-app[data-deck-model="numark_partymix2"] .kill-btn,
+.dj-app[data-deck-model="numark_partymix2"] .colorfx-bar,
+.dj-app[data-deck-model="numark_partymix2"] .jump-section,
+.dj-app[data-deck-model="numark_partymix2"] .stems-section,
+.dj-app[data-deck-model="numark_partymix2"] .sampler-row-ext,
+.dj-app[data-deck-model="numark_partymix2"] .nudge-btns,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #a-loop-in,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #a-loop-out,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #b-loop-in,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #b-loop-out,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #a-loop-half,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #a-loop-double,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #b-loop-half,
+.dj-app[data-deck-model="numark_partymix2"] .loop-manual-group #b-loop-double,
+.dj-app[data-deck-model="numark_partymix2"] .loop-beats-group [data-beats="0.25"],
+.dj-app[data-deck-model="numark_partymix2"] .loop-beats-group [data-beats="0.5"],
+.dj-app[data-deck-model="numark_partymix2"] #a-brake-btn,
+.dj-app[data-deck-model="numark_partymix2"] #b-brake-btn,
+.dj-app[data-deck-model="numark_partymix2"] #a-rev-btn,
+.dj-app[data-deck-model="numark_partymix2"] #b-rev-btn,
+.dj-app[data-deck-model="numark_partymix2"] #a-slip-btn,
+.dj-app[data-deck-model="numark_partymix2"] #b-slip-btn,
+.dj-app[data-deck-model="numark_partymix2"] #a-bpm-half,
+.dj-app[data-deck-model="numark_partymix2"] #a-bpm-double,
+.dj-app[data-deck-model="numark_partymix2"] #b-bpm-half,
+.dj-app[data-deck-model="numark_partymix2"] #b-bpm-double,
+.dj-app[data-deck-model="numark_partymix2"] #btn-split-mono,
+.dj-app[data-deck-model="numark_partymix2"] #xf-reverse,
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="4"],
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="5"],
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="6"],
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="7"] {
+  display: none !important;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .deck {
+  background: linear-gradient(180deg, #16171d 0%, #0b0c10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 3px solid #e51937;
+  box-shadow: inset 0 1px 0 rgba(229, 25, 55, 0.35), 0 6px 20px rgba(0, 0, 0, 0.5);
+  gap: 7px;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .deck-b {
+  border-top-color: #e51937;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .mixer {
+  background: linear-gradient(180deg, #181920 0%, #0c0d12 100%);
+  border: 1px solid rgba(229, 25, 55, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .deck-header { order: 1; }
+.dj-app[data-deck-model="numark_partymix2"] .overview-wrap { order: 2; }
+.dj-app[data-deck-model="numark_partymix2"] .deck-body { order: 3; }
+.dj-app[data-deck-model="numark_partymix2"] .hotcues-section { order: 4; }
+.dj-app[data-deck-model="numark_partymix2"] .loop-section { order: 5; }
+
+.dj-app[data-deck-model="numark_partymix2"] .jog-container,
+.dj-app[data-deck-model="numark_partymix2"] .jog-canvas {
+  width: 218px;
+  height: 218px;
+}
+
+/* Short compact Party Mix MKII pitch fader */
+.dj-app[data-deck-model="numark_partymix2"] .pitch-fader {
+  height: 98px;
+}
+
+/* Authentic Numark backlit rubber SYNC / CUE / PLAY pills */
+.dj-app[data-deck-model="numark_partymix2"] .transport-btn {
+  height: 36px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #232630 0%, #14161c 100%);
+  border-width: 1.5px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .sync-btn {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .cue-btn {
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #fed7aa;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .play-btn {
+  border-color: rgba(34, 197, 94, 0.65);
+  color: #bbf7d0;
+}
+
+/* 4 Square Backlit Performance Pads (1×4 row just like physical Party Mix MKII) */
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad {
+  height: 44px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #21232c 0%, #111319 100%);
+  border: 1.5px solid rgba(229, 25, 55, 0.45);
+  box-shadow: inset 0 -3px 0 rgba(229, 25, 55, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="1"] {
+  border-color: rgba(0, 229, 255, 0.45);
+  box-shadow: inset 0 -3px 0 rgba(0, 229, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="2"] {
+  border-color: rgba(255, 196, 0, 0.45);
+  box-shadow: inset 0 -3px 0 rgba(255, 196, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .hotcue-pad[data-index="3"] {
+  border-color: rgba(0, 230, 118, 0.45);
+  box-shadow: inset 0 -3px 0 rgba(0, 230, 118, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .filter-wrap {
+  padding: 4px 0;
+  border-top: 1px solid rgba(229, 25, 55, 0.25);
+  border-bottom: 1px solid rgba(229, 25, 55, 0.25);
+}
+
+.dj-app[data-deck-model="numark_partymix2"] .sampler-bar {
+  border-color: rgba(229, 25, 55, 0.35);
 }
 
 /* --- 3. NUMARK MIXTRACK 3 / MIXTRACK PRO 3 (Serato : Pitch 100mm en miroir, Plateaux métalliques, 8 Pads 2×4) --- */
@@ -2740,23 +3043,178 @@ body.show-key-badges .key-hint-badge {
 .dj-app[data-deck-model="pioneer_grv6"] .jog-container,
 .dj-app[data-deck-model="pioneer_grv6"] .jog-canvas { width: 190px; height: 190px; }
 
-/* --- 4. TRAKTOR KONTROL S4 / DDJ-1000 (Layout miroir Traktor : Stems & Boucles en haut, Pitch en miroir, Transport rectangulaire, Pads 2×4) --- */
-.dj-app[data-deck-model="performance"] .grid-shift-group,
-.dj-app[data-deck-model="performance"] #a-brake-btn,
-.dj-app[data-deck-model="performance"] #b-brake-btn,
-.dj-app[data-deck-model="performance"] #xf-reverse { display: none !important; }
-.dj-app[data-deck-model="performance"] .deck { background: linear-gradient(180deg, #10131e 0%, #080a10 100%); gap: 6px; }
-.dj-app[data-deck-model="performance"] .deck-header { order: 1; }
-.dj-app[data-deck-model="performance"] .overview-wrap { order: 2; }
-.dj-app[data-deck-model="performance"] .stems-section { order: 3; }
-.dj-app[data-deck-model="performance"] .loop-section { order: 4; }
-.dj-app[data-deck-model="performance"] .jump-section { order: 5; }
-.dj-app[data-deck-model="performance"] .deck-body { order: 6; }
-.dj-app[data-deck-model="performance"] .hotcues-section { order: 7; }
-.dj-app[data-deck-model="performance"] .jog-container,
-.dj-app[data-deck-model="performance"] .jog-canvas { width: 196px; height: 196px; }
-.dj-app[data-deck-model="performance"] .deck-a { border-top: 3px solid #2979ff; box-shadow: inset 0 1px 0 rgba(41, 121, 255, 0.3); }
-.dj-app[data-deck-model="performance"] .deck-b { border-top: 3px solid #cc0fe0; box-shadow: inset 0 1px 0 rgba(204, 15, 224, 0.3); }
+/* --- 4. NATIVE INSTRUMENTS TRAKTOR KONTROL S4 MK3 (Haptic Drive RGB Ring, Écrans OLED, Mixer FX Color-Coded, Layout Miroir) --- */
+.dj-app[data-deck-model="traktor_s4mk3"] .grid-shift-group,
+.dj-app[data-deck-model="traktor_s4mk3"] #a-brake-btn,
+.dj-app[data-deck-model="traktor_s4mk3"] #b-brake-btn,
+.dj-app[data-deck-model="traktor_s4mk3"] #xf-reverse { display: none !important; }
+
+.dj-app[data-deck-model="traktor_s4mk3"] .model-select {
+  border-color: #00b4ff;
+  color: #bae6fd;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .hw-chassis-badge {
+  display: block;
+  color: #e2e8f0;
+  background: linear-gradient(90deg, rgba(0, 180, 255, 0.14), rgba(16, 19, 24, 0.96), rgba(255, 122, 0, 0.14));
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  letter-spacing: 2.2px;
+}
+
+/* Matte anodized NI stealth-black chassis */
+.dj-app[data-deck-model="traktor_s4mk3"] .deck {
+  background: linear-gradient(180deg, #13151a 0%, #090a0d 100%);
+  border: 1px solid #232730;
+  gap: 5px;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .deck-a {
+  border-top: 3px solid #00b4ff;
+  box-shadow: inset 0 1px 0 rgba(0, 180, 255, 0.32), 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .deck-b {
+  border-top: 3px solid #ff7a00;
+  box-shadow: inset 0 1px 0 rgba(255, 122, 0, 0.32), 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+/* Iconic S4 MK3 High-Res Color OLED Screen Bezel right above the Jog Wheel */
+.dj-app[data-deck-model="traktor_s4mk3"] .deck-header {
+  order: 2;
+  background: #030406;
+  border: 2px solid #262b35;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  padding: 6px 9px 4px;
+  margin-bottom: -5px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .overview-wrap {
+  order: 3;
+  background: #030406;
+  border: 2px solid #262b35;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0 0 6px 6px;
+  padding: 2px 6px 5px;
+  box-shadow: inset 0 -4px 12px rgba(0, 0, 0, 0.95), 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .stems-section {
+  order: 1;
+  background: #0e1015;
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .loop-section {
+  order: 4;
+  background: #0e1015;
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .jump-section {
+  order: 5;
+  background: #0e1015;
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .deck-body { order: 6; }
+.dj-app[data-deck-model="traktor_s4mk3"] .hotcues-section { order: 7; }
+
+.dj-app[data-deck-model="traktor_s4mk3"] .jog-container,
+.dj-app[data-deck-model="traktor_s4mk3"] .jog-canvas {
+  width: 202px;
+  height: 202px;
+}
+
+/* Native Instruments Matte Rubber Rectangular Transport Buttons with crisp LED glow */
+.dj-app[data-deck-model="traktor_s4mk3"] .transport-btn {
+  height: 34px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1d2028 0%, #111318 100%);
+  border: 1.5px solid #2f3542;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 5px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-mono);
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .sync-btn {
+  border-color: rgba(0, 180, 255, 0.55);
+  color: #7dd3fc;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .cue-btn {
+  border-color: rgba(255, 122, 0, 0.6);
+  color: #fdba74;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .play-btn {
+  border-color: rgba(0, 230, 118, 0.6);
+  color: #86efac;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .play-btn.playing {
+  background: linear-gradient(180deg, rgba(0, 230, 118, 0.34), rgba(0, 160, 80, 0.22));
+  box-shadow: 0 0 14px rgba(0, 230, 118, 0.5), inset 0 0 8px rgba(0, 230, 118, 0.35);
+}
+
+/* NI Maschine / S4 MK3 RGB Performance Pads */
+.dj-app[data-deck-model="traktor_s4mk3"] .hotcue-pad {
+  height: 31px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1b1e26 0%, #101218 100%);
+  border: 1.5px solid #2c3240;
+  box-shadow: inset 0 -2px 0 rgba(0, 180, 255, 0.4);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .deck-b .hotcue-pad {
+  box-shadow: inset 0 -2px 0 rgba(255, 122, 0, 0.4);
+}
+
+/* Iconic S4 MK3 Brushed-Dark Central Mixer + Color-Coded Mixer FX Strip */
+.dj-app[data-deck-model="traktor_s4mk3"] .mixer {
+  background: linear-gradient(180deg, #181b22 0%, #0d0f14 100%);
+  border: 1px solid #2b313e;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .colorfx-bar {
+  background: #090b0f;
+  border: 1px solid #2d3340;
+  padding: 5px 7px;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn {
+  border-radius: 3px;
+  border-width: 1.5px;
+  font-weight: 800;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="filter"] { border-color: rgba(56, 189, 248, 0.65); color: #7dd3fc; }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="noise"]  { border-color: rgba(192, 132, 252, 0.65); color: #e9d5ff; }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="echo"]   { border-color: rgba(251, 146, 60, 0.65); color: #fed7aa; }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="sweep"]  { border-color: rgba(52, 211, 153, 0.65); color: #a7f3d0; }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="crush"]  { border-color: rgba(248, 113, 113, 0.65); color: #fecaca; }
+
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="filter"].active { background: #0284c7; color: #fff; box-shadow: 0 0 10px rgba(56, 189, 248, 0.7); }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="noise"].active  { background: #9333ea; color: #fff; box-shadow: 0 0 10px rgba(192, 132, 252, 0.7); }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="echo"].active   { background: #ea580c; color: #fff; box-shadow: 0 0 10px rgba(251, 146, 60, 0.7); }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="sweep"].active  { background: #059669; color: #fff; box-shadow: 0 0 10px rgba(52, 211, 153, 0.7); }
+.dj-app[data-deck-model="traktor_s4mk3"] .cfx-btn[data-cfx="crush"].active  { background: #dc2626; color: #fff; box-shadow: 0 0 10px rgba(248, 113, 113, 0.7); }
+
+.dj-app[data-deck-model="traktor_s4mk3"] .filter-wrap {
+  background: rgba(0, 180, 255, 0.06);
+  border: 1px solid rgba(0, 180, 255, 0.22);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.dj-app[data-deck-model="traktor_s4mk3"] .ch-b .filter-wrap {
+  background: rgba(255, 122, 0, 0.06);
+  border-color: rgba(255, 122, 0, 0.22);
+}
 
 /* --- 5. PIONEER CDJ-3000 + DJM-900NXS2 (Standard Club Pro : 100 % des contrôles) --- */
 .dj-app[data-deck-model="pro"] .model-select { border-color: var(--amber); color: #ffd54f; }

@@ -56,6 +56,34 @@ export const DECK_TUTORIALS = [
     ],
   },
   {
+    id: 'tut-numark-partymix2',
+    model: 'numark_partymix2',
+    badge: '🎉 Numark Party Mix MKII',
+    title: 'Mix de Soirée & Party Lights (Party Mix MKII)',
+    duration: '3 min',
+    summary: 'Maîtrisez la rampe 3 LEDs RGB, les plateaux chrome tactiles, l\'EQ 2 bandes + Filtre dédié et les 4 Pads Performance.',
+    steps: [
+      {
+        title: '1. La rampe intégrée 3 LEDs RGB Party Lights',
+        selector: '#partymix-lightbar',
+        text: 'Signature mythique du Numark Party Mix MKII : ses 3 dômes LED RGB pulsent automatiquement au rythme des basses, médiums et aigus ! Cliquez sur 💡 LIGHTS à droite pour alterner entre BEAT, PARTY, FIXE et OFF.',
+        tip: 'Pour encore plus d\'ambiance en soirée, lancez aussi le Visualiseur Soirée plein écran (🎆) sur un 2e écran !',
+      },
+      {
+        title: '2. Le mixage intuitif en EQ 2 bandes (HIGH / LOW) + Filtre',
+        selector: '.channel-strip.ch-b',
+        text: 'Fidèle au vrai Party Mix MKII, le mixer central va à l\'essentiel : pas de bouton MID superflu, mais un réglage HIGH, un réglage LOW pour les échanges de basses et un grand potentiomètre FILTER dédié sur chaque voie !',
+        tip: 'Tournez FILTER à droite pour faire sortir un morceau en douceur dans les aigus, puis double-cliquez pour le couper net.',
+      },
+      {
+        title: '3. Plateaux chrome tactiles & Transport SYNC / CUE / PLAY',
+        selector: '#deck-a .jog-container',
+        text: 'La bordure noire crantée sert à recaler légèrement le rythme (Pitch Bend), tandis que la surface centrale chrome brossé permet de scratcher ou caler un point Cue.',
+        tip: 'Utilisez SYNC pour démarrer vite en soirée, puis amusez-vous avec les 4 pads (Hot Cues), les boucles (1–8 temps) et les 4 FX Pads !',
+      },
+    ],
+  },
+  {
     id: 'tut-club',
     model: 'club',
     badge: '🎧 Pioneer DDJ-FLX4 / 400',
@@ -102,42 +130,42 @@ export const DECK_TUTORIALS = [
     ],
   },
   {
-    id: 'tut-performance',
-    model: 'performance',
-    badge: '🔥 Traktor S4 / DDJ-1000',
-    title: 'Stems, Mashups & Créativité (Traktor S4)',
+    id: 'tut-traktor-s4mk3',
+    model: 'traktor_s4mk3',
+    badge: '🔥 Traktor Kontrol S4 MK3',
+    title: 'Haptic Drive, OLED, Mixer FX & Stems (S4 MK3)',
     duration: '4 min',
-    summary: 'Créez des mashups en direct avec les Stems, utilisez Beat Jump, Slip Mode et le Sampler.',
+    summary: 'Exploitez les plateaux Haptic Drive à anneau LED RGB, les écrans OLED, les Mixer FX colorés, les Stems et le Beat Jump.',
     steps: [
       {
-        title: '1. Les Stems Hybrides (VOC / DRM / BAS / INS)',
+        title: '1. Plateaux Haptic Drive™ & Anneau LED RGB',
+        selector: '#deck-a .jog-container',
+        text: 'Chaque plateau en aluminium brossé du Traktor Kontrol S4 MK3 est entouré d\'un anneau LED RGB : bleu sur A, orange sur B, vert en boucle, et clignotant rouge dans les 20 dernières secondes (alerte fin de piste) !',
+        tip: 'L\'écran couleur OLED juste au-dessus du plateau regroupe titre, BPM, tonalité, mesure et waveform d\'ensemble.',
+      },
+      {
+        title: '2. Les Mixer FX colorés (Filter / Noise / Echo / Sweep / Crush)',
+        selector: '#colorfx-bar',
+        text: 'Signature du mixer central du S4 MK3 : choisissez un effet coloré dans la barre Mixer FX, puis tournez le potentiomètre FILTER de la voie A ou B pour doser l\'effet instantanément !',
+        tip: 'Essayez ECHO (orange) ou NOISE (violet) juste avant un drop pour un build-up de club immédiat.',
+      },
+      {
+        title: '3. Les Stems Hybrides (VOC / DRM / BAS / INS)',
         selector: '#a-stems-bar',
         text: 'Séparez chaque morceau en 4 éléments : Voix (VOC), Batterie (DRM), Basse (BAS) et Instruments (INS). Clic gauche = couper un élément. Clic droit = Solo (ex : clic droit sur VOC pour un Acapella instantané !).',
         tip: 'Le mode DSP marche instantanément. Cliquez sur ✨ IA pour une séparation neuronale studio (Demucs).',
       },
       {
-        title: '2. Faire un Mashup en direct',
-        selector: '#b-stems-bar',
-        text: 'Recette infaillible : lancez deux morceaux au même BPM et en phase. Sur la platine A, coupez VOC (vous gardez l\'instrumental). Sur la platine B, faites un clic droit sur VOC (vous ne gardez que la voix). Résultat : un remix live unique !',
-        tip: 'Utilisez des pistes compatibles Camelot (surlignées en vert) pour que la voix sonne juste sur la nouvelle instru.',
-      },
-      {
-        title: '3. Le Beat Jump (−16 à +16 temps)',
+        title: '4. Beat Jump (−16 à +16) & Slip Mode',
         selector: '#deck-a .jump-section',
-        text: 'Un couplet traîne en longueur ou vous avez raté le début d\'une phrase de 4 mesures ? Cliquez sur +4, +16 ou −4 dans JUMP pour sauter proprement sur le rythme sans jamais décaler le tempo !',
-        tip: 'Si une boucle est active, Beat Jump déplace toute la fenêtre de boucle dans le morceau.',
+        text: 'Utilisez JUMP (+4, +16, −4) pour naviguer sur la grille sans jamais décaler le rythme, et activez SLIP pour faire des scratchs ou boucles courtes qui retombent pile sur le temps au relâchement.',
+        tip: 'Activez "Mode 4 Platines (C & D)" dans Options pour retrouver les 4 voies complètes du S4 MK3 !',
       },
       {
-        title: '4. Le Slip Mode (SLIP)',
-        selector: '#a-slip-btn',
-        text: 'Activez SLIP : pendant que vous scratchez, maintenez REV (lecture arrière) ou lancez une boucle courte, une ligne jaune fantôme continue d\'avancer sur la waveform. Dès que vous relâchez, la piste reprend exactement où elle aurait dû être !',
-        tip: 'Idéal pour faire un effet "backspin" ou boucle rapide sans jamais désynchroniser la piste B.',
-      },
-      {
-        title: '5. Les 4 Pads Sampler & 8 Hot Cues',
-        selector: '.sampler-bar',
-        text: 'Ajoutez de l\'impact sur vos drops avec les 4 FX Pads (HORN, RISER, DROP, LASER) et exploitez les 8 Hot Cues par platine (touches 1–4 & F1–F4 pour A ; 7–0 & Pav1–4 pour B).',
-        tip: 'Lancez le pad RISER 2 secondes avant de remettre les basses sur un drop !',
+        title: '5. Export Traktor (.nml) & 8 Pads RGB',
+        selector: '#a-hotcues',
+        text: 'Posez vos 8 Hot Cues RGB (touches 1–4 & F1–F4 pour A ; 7–0 & Pav1–4 pour B), puis cliquez sur 📦 Exporter : le format natif Traktor Pro (collection.nml) est sélectionné automatiquement !',
+        tip: 'Branchez votre S4 MK3 en mode MIDI (bouton 🎹 MIDI → profil Traktor S4 MK3).',
       },
     ],
   },
@@ -509,16 +537,57 @@ export const DJ_EXERCISES = [
     ],
   },
 
-  // ==================== PERFORMANCE ====================
+  // ==================== NUMARK PARTY MIX MKII ====================
+  {
+    id: 'ex-partymix-filter',
+    model: 'numark_partymix2',
+    difficulty: 'Débutant',
+    badge: '🎉 Party Mix MKII',
+    title: 'Exercice 4b — Transition Soirée au Filtre (Party Mix MKII)',
+    goal: 'Enchaînez deux hits avec l\'EQ 2 bandes (LOW), le Filtre dédié et une boucle 4 temps sous les Party Lights !',
+    setup: async (app) => {
+      app.setDeckModel('numark_partymix2', true);
+      await app.loadTrackToDeck(app.library.getTrackById('demo-starlight-pop'), 'A', { silent: true });
+      await app.loadTrackToDeck(app.library.getTrackById('demo-solar-groove'), 'B', { silent: true });
+      app.engine.deckB.syncTo(app.engine.deckA, false);
+      app._syncPitchUI('B');
+      document.getElementById('crossfader').value = -1;
+      app.engine.setCrossfader(-1);
+    },
+    objectives: [
+      {
+        id: 'playBoth',
+        label: 'Lancez les Platines A et B synchronisées (les 3 LEDs Party Lights s\'animent !)',
+        check: (app) => app.engine.deckA.isPlaying && app.engine.deckB.isPlaying,
+      },
+      {
+        id: 'cutLowB',
+        label: 'Baissez les basses (LOW) de la Platine B (< −8 dB) avant d\'ouvrir le Crossfader',
+        check: (app) => app.engine.deckB.eqValues.low <= -8,
+      },
+      {
+        id: 'sweepFilterA',
+        label: 'Amenez le Crossfader vers le centre et filtrez la sortie de A avec FILTER (> +0.25 ou < −0.25)',
+        check: (app) => Math.abs(app.engine.crossfader) <= 0.45 && Math.abs(app.engine.deckA.filterValue) >= 0.25,
+      },
+      {
+        id: 'finishOnB',
+        label: 'Remettez LOW B à 0 dB et glissez le Crossfader vers B (> +0.75)',
+        check: (app) => app.engine.deckB.eqValues.low >= -2 && app.engine.crossfader >= 0.75,
+      },
+    ],
+  },
+
+  // ==================== TRAKTOR KONTROL S4 MK3 ====================
   {
     id: 'ex-perf-stems',
-    model: 'performance',
+    model: 'traktor_s4mk3',
     difficulty: 'Avancé',
-    badge: '🔥 Performance',
+    badge: '🔥 Traktor S4 MK3',
     title: 'Exercice 5 — Mashup Live aux Stems',
     goal: 'Isolez et recombinez les Stems (VOC / DRM / BAS / INS) entre deux platines synchronisées.',
     setup: async (app) => {
-      app.setDeckModel('performance', true);
+      app.setDeckModel('traktor_s4mk3', true);
       await app.loadTrackToDeck(app.library.getTrackById('demo-midnight-pulse'), 'A', { silent: true });
       await app.loadTrackToDeck(app.library.getTrackById('demo-bassline-rush'), 'B', { silent: true });
       app.engine.deckB.syncTo(app.engine.deckA, false);
@@ -551,13 +620,13 @@ export const DJ_EXERCISES = [
   },
   {
     id: 'ex-perf-slip-jump',
-    model: 'performance',
+    model: 'traktor_s4mk3',
     difficulty: 'Avancé',
-    badge: '🔥 Performance',
+    badge: '🔥 Traktor S4 MK3',
     title: 'Exercice 6 — Build-Up Slip Mode & Beat Jump',
     goal: 'Manipulez la structure du morceau avec Beat Jump et Slip Mode sans jamais perdre le rythme.',
     setup: async (app) => {
-      app.setDeckModel('performance', true);
+      app.setDeckModel('traktor_s4mk3', true);
       app.engine.deckA.setSlipMode(false);
       document.getElementById('a-slip-btn').classList.remove('active');
       await app.loadTrackToDeck(app.library.getTrackById('demo-neon-warehouse'), 'A', { silent: true });
