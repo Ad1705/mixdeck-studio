@@ -317,8 +317,14 @@ export class KeyBindingManager {
         return;
       }
 
-      // 2. Ignore typing in form fields
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) {
+      // 2. Ignore typing in text form fields (still allow bound F1–F12 DJ keys so F5 NEVER accidentally reloads!)
+      const tag = e.target && e.target.tagName;
+      const isTextField = tag === 'TEXTAREA'
+        || tag === 'SELECT'
+        || (tag === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(String(e.target.type || '').toLowerCase()));
+      const isFnKey = /^F([1-9]|1[0-2])$/.test(e.code);
+
+      if (isTextField && !isFnKey) {
         return;
       }
 
@@ -332,14 +338,18 @@ export class KeyBindingManager {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
 
       const action = this.codeToAction.get(e.code);
-      if (!action) return;
+      if (!action) {
+        // Still block accidental bare F5 refresh during a live mix (use Ctrl+R or Ctrl+Shift+R to reload)
+        if (e.code === 'F5') e.preventDefault();
+        return;
+      }
 
+      // ALWAYS prevent browser default BEFORE early repeat return (prevents F5 reload when held!)
+      e.preventDefault();
       if (e.repeat && !action.repeat) return;
 
-      // Prevent browser default (especially Space scrolling, F1-F12, Arrows)
-      e.preventDefault();
       this.handlers.onDown(action.id, e);
-    });
+    }, { capture: true });
 
     window.addEventListener('keyup', (e) => {
       if (this.capturingActionId) return;
