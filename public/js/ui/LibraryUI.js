@@ -12,6 +12,7 @@ import { CamelotHelper } from '../audio/CamelotHelper.js';
 
 const AUDIO_FILE_RE = /\.(mp3|wav|ogg|flac|m4a|aac|webm|aiff|aif|aifc)$/i;
 const USER_META_STORAGE_KEY = 'mixdeck_track_meta_v1';
+const SORT_STORAGE_KEY = 'mixdeck_lib_sort_v1';
 const QUICK_TAGS = ['Warm-up', 'Banger', 'Chanté', 'Peak', 'Outro'];
 
 export class LibraryUI {
@@ -29,6 +30,8 @@ export class LibraryUI {
     this.harmonicOnly = false;
     this.referenceKey = null; // Camelot key of currently active playing deck
     this.selectedPlaylistId = 'all';
+    this.sortBy = ''; // '' | 'title' | 'genre' | 'bpm' | 'key' | 'duration' | 'rating' | 'tag' | 'harmonic'
+    this.sortDir = 'asc'; // 'asc' | 'desc'
     this.loadedOnDeck = { A: null, B: null, C: null, D: null };
     this.previewingTrackId = null;
     this.userMeta = {};
@@ -36,10 +39,125 @@ export class LibraryUI {
     this._searchDebounce = null;
     this._trackMap = new Map();
 
+    this._loadSortPref();
     this._loadUserMeta();
     this._initDemoTracks();
     this._setupUI();
     this.refreshLocalTracks();
+  }
+
+  _loadSortPref() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SORT_STORAGE_KEY) || 'null');
+      if (saved && typeof saved === 'object' && typeof saved.sortBy === 'string') {
+        this.sortBy = saved.sortBy;
+        this.sortDir = saved.sortDir === 'desc' ? 'desc' : 'asc';
+      }
+    } catch (_) {}
+  }
+
+  _saveSortPref() {
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify({ sortBy: this.sortBy, sortDir: this.sortDir }));
+    } catch (_) {}
+  }
+
+  setSort(sortBy, sortDir = 'asc') {
+    this.sortBy = sortBy || '';
+    this.sortDir = sortDir === 'desc' ? 'desc' : 'asc';
+    this._saveSortPref();
+    this._syncSortUI();
+    this.renderList();
+  }
+
+  _syncSortUI() {
+    const sel = this.container.querySelector('#library-sort-select');
+    if (sel) {
+      const val = this.sortBy ? `${this.sortBy}:${this.sortDir}` : '';
+      if ([...sel.options].some((o) => o.value === val)) {
+        sel.value = val;
+      } else {
+        sel.value = '';
+      }
+    }
+    this.container.querySelectorAll('th.sortable-th').forEach((th) => {
+      const active = this.sortBy === th.dataset.sort;
+      th.classList.toggle('is-sorted', active);
+      const ind = th.querySelector('.sort-ind');
+      if (ind) ind.textContent = active ? (this.sortDir === 'asc' ? '▲' : '▼') : '';
+    });
+  }
+
+  _compareTracks(a, b) {
+    const dir = this.sortDir === 'desc' ? -1 : 1;
+    const key = this.sortBy;
+
+    if (key === 'bpm') {
+      const va = Number(a.bpm);
+      const vb = Number(b.bpm);
+      const ha = Number.isFinite(va) && va > 0;
+      const hb = Number.isFinite(vb) && vb > 0;
+      if (!ha && !hb) return 0;
+      if (!ha) return 1; // Always push unknown BPM to bottom
+      if (!hb) return -1;
+      if (va !== vb) return (va - vb) * dir;
+    } else if (key === 'duration') {
+      const va = Number(a.duration);
+      const vb = Number(b.duration);
+      const ha = Number.isFinite(va) && va > 0;
+      const hb = Number.isFinite(vb) && vb > 0;
+      if (!ha && !hb) return 0;
+      if (!ha) return 1;
+      if (!hb) return -1;
+      if (va !== vb) return (va - vb) * dir;
+    } else if (key === 'key') {
+      const pa = CamelotHelper.parseCamelot(a.key);
+      const pb = CamelotHelper.parseCamelot(b.key);
+      if (!pa && !pb) return 0;
+      if (!pa) return 1; // Unknown keys always at bottom
+      if (!pb) return -1;
+      const rankA = pa.num * 2 + (pa.letter === 'B' ? 1 : 0);
+      const rankB = pb.num * 2 + (pb.letter === 'B' ? 1 : 0);
+      if (rankA !== rankB) return (rankA - rankB) * dir;
+    } else if (key === 'harmonic') {
+      const rank = (t) => {
+        if (!this.referenceKey) return 0;
+        const c = CamelotHelper.getCompatibility(this.referenceKey, t.key);
+        if (c === 'exact') return 3;
+        if (c === 'adjacent') return 2;
+        if (c === 'boost') return 1;
+        return 0;
+      };
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return (ra - rb) * dir;
+    } else if (key === 'rating') {
+      const ra = this._getTrackMeta(a).rating || 0;
+      const rb = this._getTrackMeta(b).rating || 0;
+      if (ra !== rb) return (ra - rb) * dir;
+    } else if (key === 'tag') {
+      const ta = this._getTrackMeta(a).tag || '';
+      const tb = this._getTrackMeta(b).tag || '';
+      if (!ta && !tb) return 0;
+      if (!ta) return 1;
+      if (!tb) return -1;
+      const cmp = ta.localeCompare(tb, 'fr', { sensitivity: 'base' });
+      if (cmp !== 0) return cmp * dir;
+    } else if (key === 'genre') {
+      const ga = String(a.genre || '').trim();
+      const gb = String(b.genre || '').trim();
+      if (!ga && !gb) return 0;
+      if (!ga) return 1;
+      if (!gb) return -1;
+      const cmp = ga.localeCompare(gb, 'fr', { sensitivity: 'base' });
+      if (cmp !== 0) return cmp * dir;
+    } else if (key === 'title') {
+      const cmp = String(a.title || '').localeCompare(String(b.title || ''), 'fr', { sensitivity: 'base' });
+      if (cmp !== 0) return cmp * dir;
+    }
+
+    // Secondary tie-breaker: Title A→Z
+    return String(a.title || '').localeCompare(String(b.title || ''), 'fr', { sensitivity: 'base' });
   }
 
   _loadUserMeta() {
@@ -545,6 +663,7 @@ export class LibraryUI {
 
   _setupUI() {
     const searchInput = this.container.querySelector('#library-search');
+    const sortSelect = this.container.querySelector('#library-sort-select');
     const filterBtns = this.container.querySelectorAll('.lib-filter-btn');
     const fileInput = this.container.querySelector('#library-file-input');
     const folderInput = this.container.querySelector('#library-folder-input');
@@ -562,6 +681,34 @@ export class LibraryUI {
         }, 110);
       });
     }
+
+    if (sortSelect) {
+      sortSelect.addEventListener('change', () => {
+        const val = sortSelect.value;
+        if (!val) {
+          this.setSort('', 'asc');
+        } else {
+          const [col, dir] = val.split(':');
+          this.setSort(col, dir || 'asc');
+        }
+      });
+    }
+
+    this.container.querySelectorAll('th.sortable-th').forEach((th) => {
+      th.addEventListener('click', () => {
+        const col = th.dataset.sort;
+        if (!col) return;
+        if (this.sortBy !== col) {
+          this.setSort(col, 'asc');
+        } else if (this.sortDir === 'asc') {
+          this.setSort(col, 'desc');
+        } else {
+          this.setSort('', 'asc');
+        }
+      });
+    });
+
+    this._syncSortUI();
 
     filterBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -663,7 +810,7 @@ export class LibraryUI {
       if (pl) allowedIds = new Set(pl.track_ids);
     }
 
-    return this.tracks.filter((t) => {
+    const list = this.tracks.filter((t) => {
       if (allowedIds && !allowedIds.has(t.id)) return false;
       if (this.filterSource === 'demo' && t.source !== 'demo') return false;
       if (this.filterSource === 'audius' && t.source !== 'audius') return false;
@@ -685,6 +832,11 @@ export class LibraryUI {
       }
       return true;
     });
+
+    if (this.sortBy) {
+      list.sort((a, b) => this._compareTracks(a, b));
+    }
+    return list;
   }
 
   renderList() {

@@ -695,6 +695,22 @@
           </select>
         </div>
         <div class="lib-right">
+          <select id="library-sort-select" class="playlist-select lib-sort-select" title="Trier les musiques du bac à disques">
+            <option value="">↕ Tri : Par défaut</option>
+            <option value="bpm:asc">BPM ↑ (Lent → Rapide)</option>
+            <option value="bpm:desc">BPM ↓ (Rapide → Lent)</option>
+            <option value="key:asc">Tonalité ↑ (Camelot 1A→12B)</option>
+            <option value="key:desc">Tonalité ↓ (Camelot 12B→1A)</option>
+            <option value="harmonic:desc">Harmoniques ✓ (compatibles d'abord)</option>
+            <option value="genre:asc">Genre (A → Z)</option>
+            <option value="genre:desc">Genre (Z → A)</option>
+            <option value="title:asc">Titre (A → Z)</option>
+            <option value="title:desc">Titre (Z → A)</option>
+            <option value="duration:asc">Durée ↑ (Courte → Longue)</option>
+            <option value="duration:desc">Durée ↓ (Longue → Courte)</option>
+            <option value="rating:desc">Note ★ (Meilleures d'abord)</option>
+            <option value="tag:asc">Tag soirée (A → Z)</option>
+          </select>
           <input type="search" id="library-search" class="lib-search" placeholder="Rechercher titre, genre, BPM…" />
           <input type="file" id="library-file-input" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aiff,.aif,.aifc" multiple hidden />
           <input type="file" id="library-folder-input" webkitdirectory directory multiple hidden />
@@ -711,11 +727,11 @@
         <table class="library-table">
           <thead>
             <tr>
-              <th>Titre / Artiste</th>
-              <th>Genre</th>
-              <th>BPM</th>
-              <th>Tonalité</th>
-              <th>Durée</th>
+              <th class="sortable-th" data-sort="title" title="Cliquer pour trier par titre">Titre / Artiste <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="genre" title="Cliquer pour trier par genre">Genre <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="bpm" title="Cliquer pour trier par BPM">BPM <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="key" title="Cliquer pour trier par tonalité (Roue de Camelot 1A→12B)">Tonalité <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="duration" title="Cliquer pour trier par durée">Durée <span class="sort-ind"></span></th>
               <th class="col-actions-head">Charger sur Platine</th>
             </tr>
           </thead>

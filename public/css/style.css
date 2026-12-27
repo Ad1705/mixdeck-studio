@@ -1857,6 +1857,33 @@ select option:focus {
   text-transform: uppercase;
   letter-spacing: 0.6px;
   border-bottom: 1px solid var(--border-subtle);
+  z-index: 2;
+}
+
+.library-table th.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.library-table th.sortable-th:hover {
+  color: #e2e8f0;
+  background: #141c2d;
+}
+
+.library-table th.sortable-th.is-sorted {
+  color: var(--accent-a);
+}
+
+.library-table th .sort-ind {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 9px;
+  opacity: 0.85;
+}
+
+.lib-sort-select {
+  max-width: 195px;
 }
 
 .library-table td {
