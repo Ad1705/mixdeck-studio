@@ -9,6 +9,13 @@ const STORAGE_KEY = 'mixdeck_features_v1';
 export const FEATURE_CATALOG = [
   // Audio & Fonctions Club
   {
+    id: 'autoGain',
+    cat: 'Audio & Fonctions DJ Club',
+    title: 'Auto-Gain (égalisation automatique du volume)',
+    desc: 'Ajuste automatiquement le potentiomètre TRIM de chaque platine au chargement pour garder le même niveau sonore entre tous vos morceaux.',
+    defaultOn: true,
+  },
+  {
     id: 'keyLock',
     cat: 'Audio & Fonctions DJ Club',
     title: 'Master Tempo / Key Lock (MT)',
@@ -209,6 +216,15 @@ export class FeatureManager {
     if (this.app.jogB) {
       this.app.jogB.showArtwork = showArt;
       this.app.jogB._lastDrawSig = '';
+    }
+
+    // Auto-Gain live toggle: apply calibrated TRIM or reset smoothly to unity (0.5 = 0 dB)
+    const autoGainOn = this.isEnabled('autoGain');
+    if (this.app.applyAutoGainToDeck) {
+      this.app.applyAutoGainToDeck('A', autoGainOn);
+      this.app.applyAutoGainToDeck('B', autoGainOn);
+      this.app.applyAutoGainToDeck('C', autoGainOn);
+      this.app.applyAutoGainToDeck('D', autoGainOn);
     }
 
     // If Key Lock module disabled, turn off active keylock on both decks

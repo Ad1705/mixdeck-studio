@@ -60,6 +60,9 @@ export class TrackAnalyzer {
     // 5. Structural Phrase Detection (Intro / Drop / Break / Outro) & Energy Score (1..10)
     const { sections, energyScore } = TrackAnalyzer._detectStructureAndEnergy(overview, duration, bpm, firstBeat);
 
+    // 6. Auto-Gain loudness calibration (75th-percentile active RMS -> target -11.5 dBFS)
+    const autoGain = TrackAnalyzer._computeAutoGain(mono, sampleRate);
+
     return {
       duration,
       sampleRate,
@@ -68,9 +71,53 @@ export class TrackAnalyzer {
       detectedKey,
       sections,
       energyScore,
+      autoGainRatio: autoGain.ratio,
+      autoGainNorm: autoGain.norm,
+      autoGainDb: autoGain.db,
       detail,
       overview,
       binsPerSec: detailBins / Math.max(0.001, duration),
+    };
+  }
+
+  /**
+   * Calcule le gain automatique DJ (Auto-Gain) pour égaliser le volume perçu entre les pistes.
+   * Mesure le RMS par blocs de 0,5 s (ignore le silence) et vise -11.5 dBFS (plafond -9 dB / +5.8 dB).
+   */
+  static _computeAutoGain(mono, sampleRate) {
+    const blockLen = Math.max(1024, Math.floor(sampleRate * 0.5));
+    const numBlocks = Math.floor(mono.length / blockLen);
+    if (numBlocks < 1) {
+      return { ratio: 1.0, norm: 0.5, db: 0 };
+    }
+    const blockRms = [];
+    // Stride 4 for instant speed while remaining accurate across the whole track
+    for (let b = 0; b < numBlocks; b++) {
+      const start = b * blockLen;
+      const end = start + blockLen;
+      let sumSq = 0;
+      let count = 0;
+      for (let i = start; i < end; i += 4) {
+        const s = mono[i];
+        sumSq += s * s;
+        count++;
+      }
+      const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+      if (rms > 0.015) blockRms.push(rms); // Ignore silent intros/outros
+    }
+    if (blockRms.length === 0) {
+      return { ratio: 1.0, norm: 0.5, db: 0 };
+    }
+    blockRms.sort((a, b) => a - b);
+    // 75th percentile matches main drop/chorus loudness (matches Rekordbox/Serato Auto-Gain feel)
+    const refRms = blockRms[Math.min(blockRms.length - 1, Math.floor(blockRms.length * 0.75))];
+    const targetRms = 0.266; // ~ -11.5 dBFS
+    const ratio = Math.max(0.35, Math.min(1.95, targetRms / Math.max(0.01, refRms)));
+    const db = Math.round(20 * Math.log10(ratio) * 10) / 10;
+    return {
+      ratio,
+      norm: ratio / 2.0, // Maps cleanly to TRIM knob 0..1 (0.5 = unity 1.0)
+      db,
     };
   }
 

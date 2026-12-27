@@ -394,6 +394,19 @@ class MixDeckApp {
     });
   }
 
+  applyAutoGainToDeck(deckId, enabled) {
+    const deckMap = { A: this.engine.deckA, B: this.engine.deckB, C: this.engine.deckC, D: this.engine.deckD };
+    const deck = deckMap[deckId];
+    if (!deck) return;
+    const norm = enabled && Number.isFinite(deck._autoGainNorm) ? deck._autoGainNorm : 0.5;
+    const knob = this.knobs?.[`${deckId.toLowerCase()}-trim`];
+    if (knob) {
+      knob.setValue(norm, true);
+    } else {
+      deck.setTrim(norm);
+    }
+  }
+
   async _decodeAudioBuffer(arrayBuffer) {
     if (AiffDecoder.isAiffArrayBuffer(arrayBuffer)) {
       return AiffDecoder.decode(this.engine.ctx, arrayBuffer);
@@ -533,6 +546,10 @@ class MixDeckApp {
         genre: trackItem.genre,
       });
 
+      deck._autoGainNorm = Number.isFinite(analysis.autoGainNorm) ? analysis.autoGainNorm : 0.5;
+      deck._autoGainDb = Number.isFinite(analysis.autoGainDb) ? analysis.autoGainDb : 0;
+      this.applyAutoGainToDeck(deckId, !this.features || this.features.isEnabled('autoGain'));
+
       if (dom?.title) dom.title.textContent = `${trackItem.title} — ${trackItem.artist}`;
       if (dom?.bpm) dom.bpm.textContent = analysis.bpm.toFixed(1);
       if (dom?.loopBtn) dom.loopBtn.classList.remove('active');
@@ -661,6 +678,10 @@ class MixDeckApp {
         key: trackItem.key || '—',
         genre: trackItem.genre,
       }, presetCues);
+
+      deck._autoGainNorm = Number.isFinite(analysis.autoGainNorm) ? analysis.autoGainNorm : 0.5;
+      deck._autoGainDb = Number.isFinite(analysis.autoGainDb) ? analysis.autoGainDb : 0;
+      this.applyAutoGainToDeck(deckId, !this.features || this.features.isEnabled('autoGain'));
 
       // Reset Setlist accumulator for this deck
       this._playAccum[deckId] = { trackId: trackItem.id, sec: 0, logged: false };
