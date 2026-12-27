@@ -913,10 +913,12 @@ export class MidiManager {
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.learningActionId) {
+        e.preventDefault();
+        e.stopPropagation();
         this.learningActionId = null;
         this.renderEditorList();
       }
-    });
+    }, { capture: true });
   }
 
   _updateMonitor(text, deviceName) {

@@ -328,8 +328,9 @@ export class KeyBindingManager {
         return;
       }
 
-      // 3. Escape closes open modals
+      // 3. Escape closes open modals (unless MIDI Learn is actively capturing)
       if (e.code === 'Escape') {
+        if (document.querySelector('#midi-modal .capturing')) return;
         document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
         return;
       }
@@ -354,9 +355,21 @@ export class KeyBindingManager {
     window.addEventListener('keyup', (e) => {
       if (this.capturingActionId) return;
       const action = this.codeToAction.get(e.code);
-      if (!action || !action.hold) return;
+      if (!action) return;
+
+      // Prevent focused <button> activation on Space release & browser menu focus on F10 release
+      const tag = e.target && e.target.tagName;
+      const isTextField = tag === 'TEXTAREA'
+        || tag === 'SELECT'
+        || (tag === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(String(e.target.type || '').toLowerCase()));
+      const isFnKey = /^F([1-9]|1[0-2])$/.test(e.code);
+      if ((!isTextField || isFnKey) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+      }
+
+      if (!action.hold) return;
       this.handlers.onUp(action.id, e);
-    });
+    }, { capture: true });
   }
 
   // ==================== MODAL UI (EDITEUR DE RACCOURCIS) ====================
