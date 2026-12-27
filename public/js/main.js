@@ -126,6 +126,9 @@ class MixDeckApp {
       (msg) => this.showToast(msg)
     );
     this.library.setPreviewHandler((track) => this._previewLibraryTrack(track));
+    this._analysisQueue = [];
+    this._analysisRunning = false;
+    this.library.setOnTracksAdded((items) => this._enqueueTrackAnalysis(items));
     this._bindUsbRekordboxModal();
     this._bindSoundCloudModal();
     this._bindAudiusModal();
@@ -287,6 +290,109 @@ class MixDeckApp {
   }
 
   // ==================== TRACK LOADING ====================
+
+  async _enqueueTrackAnalysis(items) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const queuedIds = new Set(this._analysisQueue.map((t) => t.id));
+    let pushed = 0;
+    for (const item of items) {
+      if (!item || queuedIds.has(item.id)) continue;
+      if (!item.file && !item.url) continue;
+      if (item.bpm && item.key && item.key !== '—') continue;
+      item._analyzing = true;
+      this._analysisQueue.push(item);
+      queuedIds.add(item.id);
+      pushed++;
+    }
+    if (pushed === 0) return;
+    this.library.renderList();
+    if (this._analysisRunning) return;
+
+    this._analysisRunning = true;
+    let doneCount = 0;
+    try {
+      while (this._analysisQueue.length > 0) {
+        const track = this._analysisQueue.shift();
+        try {
+          await this._analyzeTrackMetadata(track);
+          doneCount++;
+        } catch (err) {
+          console.warn('[MixDeck pre-analyze skipped]', track.title, err);
+        } finally {
+          track._analyzing = false;
+          this.library.renderList();
+        }
+        // Yield to UI & audio thread between tracks so playback stays 100% fluid
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      if (doneCount > 0) {
+        this.showToast(`✓ Analyse terminée : ${doneCount} piste(s) (BPM & tonalité prêts)`);
+      }
+    } finally {
+      this._analysisRunning = false;
+    }
+  }
+
+  async _analyzeTrackMetadata(trackItem) {
+    let arrBuf = null;
+    if (trackItem.file) {
+      arrBuf = await trackItem.file.arrayBuffer();
+    } else if (trackItem.url) {
+      const res = await fetch(trackItem.url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      arrBuf = await res.arrayBuffer();
+    } else {
+      return;
+    }
+
+    const wantId3AndKey = !this.features || this.features.isEnabled('autoKeyAndId3');
+
+    // 1. Extract embedded ID3/FLAC tags immediately (Title, Artist, Genre, BPM, Key, Artwork)
+    if (wantId3AndKey) {
+      const id3Meta = Id3Parser.parse(arrBuf);
+      if (id3Meta) {
+        if (id3Meta.title && (trackItem.source === 'upload' || trackItem.source === 'server' || trackItem.source === 'usb')) {
+          trackItem.title = id3Meta.title;
+        }
+        if (id3Meta.artist && (!trackItem.artist || trackItem.artist === 'Fichier importé' || trackItem.artist === 'Dossier ./tracks')) {
+          trackItem.artist = id3Meta.artist;
+        }
+        if (id3Meta.genre && (!trackItem.genre || ['MP3', 'FLAC', 'Local', 'AUDIO'].includes(trackItem.genre))) {
+          trackItem.genre = id3Meta.genre;
+        }
+        if (id3Meta.bpm && !trackItem.bpm) trackItem.bpm = id3Meta.bpm;
+        if (id3Meta.key && (!trackItem.key || trackItem.key === '—')) trackItem.key = id3Meta.key;
+        if (id3Meta.artworkUrl && !trackItem.artworkUrl) trackItem.artworkUrl = id3Meta.artworkUrl;
+      }
+    }
+
+    // 2. Decode & run fast metadata analysis (BPM, firstBeat, musical key, duration) if still missing
+    const needBpm = !trackItem.bpm || trackItem.bpm <= 0;
+    const needKey = wantId3AndKey && (!trackItem.key || trackItem.key === '—');
+    const needDur = !trackItem.duration || trackItem.duration <= 0;
+    if (needBpm || needKey || needDur) {
+      const audioBuffer = await this._decodeAudioBuffer(arrBuf.slice(0));
+      const meta = TrackAnalyzer.analyzeMetadata(audioBuffer, {
+        knownBpm: trackItem.bpm || 0,
+        knownFirstBeat: typeof trackItem.firstBeat === 'number' ? trackItem.firstBeat : undefined,
+        knownKey: trackItem.key && trackItem.key !== '—' ? trackItem.key : '',
+        detectKey: needKey,
+      });
+      if (meta.bpm && needBpm) trackItem.bpm = meta.bpm;
+      if (typeof meta.firstBeat === 'number') trackItem.firstBeat = meta.firstBeat;
+      if (meta.detectedKey && needKey) trackItem.key = meta.detectedKey;
+      if (meta.duration && needDur) trackItem.duration = meta.duration;
+    }
+
+    // Invalidate search index so newly computed BPM & key are immediately searchable
+    trackItem._searchHay = '';
+    this.library.cacheTrackAnalysis(trackItem, {
+      bpm: trackItem.bpm,
+      key: trackItem.key,
+      firstBeat: trackItem.firstBeat,
+      duration: trackItem.duration,
+    });
+  }
 
   async _decodeAudioBuffer(arrayBuffer) {
     if (AiffDecoder.isAiffArrayBuffer(arrayBuffer)) {
@@ -527,6 +633,12 @@ class MixDeckApp {
         trackItem.key = analysis.detectedKey;
       }
       trackItem.energyScore = analysis.energyScore;
+      this.library.cacheTrackAnalysis(trackItem, {
+        bpm: analysis.bpm,
+        key: trackItem.key,
+        firstBeat: analysis.firstBeat,
+        duration: audioBuffer.duration,
+      });
 
       const jog = deckId === 'A' ? this.jogA : this.jogB;
       jog.setArtworkUrl(wantId3AndKey ? (trackItem.artworkUrl || null) : null);

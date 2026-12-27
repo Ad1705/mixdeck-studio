@@ -20,6 +20,7 @@ export class LibraryUI {
     this.onLoadTrack = onLoadTrack; // async (trackItem, deckId) => void
     this.onToast = onToast || (() => {});
     this.onPreviewTrack = null;
+    this.onTracksAdded = null;
 
     this.tracks = [];
     this.playlists = []; // { id, name, track_ids: [] }
@@ -95,6 +96,30 @@ export class LibraryUI {
     this.onPreviewTrack = fn;
   }
 
+  setOnTracksAdded(fn) {
+    this.onTracksAdded = fn;
+    // Also enqueue any already-loaded local ./tracks items missing BPM or key
+    if (fn) {
+      const pending = this.tracks.filter(
+        (t) => t.source === 'server' && (!t.bpm || !t.key || t.key === '—')
+      );
+      if (pending.length > 0) fn(pending);
+    }
+  }
+
+  cacheTrackAnalysis(track, { bpm, key, firstBeat, duration }) {
+    if (!track) return;
+    const k = this._getMetaKey(track);
+    if (!k) return;
+    const cur = this.userMeta[k] ? { ...this.userMeta[k] } : { rating: 0, tag: '' };
+    if (bpm && bpm > 0) cur.bpm = bpm;
+    if (key && key !== '—') cur.key = key;
+    if (typeof firstBeat === 'number' && Number.isFinite(firstBeat)) cur.firstBeat = firstBeat;
+    if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) cur.duration = duration;
+    this.userMeta[k] = cur;
+    this._saveUserMeta();
+  }
+
   setPreviewingTrack(trackId) {
     if (this.previewingTrackId === trackId) return;
     this.previewingTrackId = trackId || null;
@@ -129,7 +154,7 @@ export class LibraryUI {
       const data = await res.json();
       this.tracks = this.tracks.filter((t) => t.source !== 'server');
       for (const item of data.tracks || []) {
-        this.tracks.push({
+        const track = {
           id: `server-${item.filename}`,
           title: item.name,
           artist: 'Dossier ./tracks',
@@ -145,9 +170,23 @@ export class LibraryUI {
           source: 'server',
           url: item.url,
           filename: item.filename,
-        });
+        };
+        const cached = this.userMeta[track.id];
+        if (cached) {
+          if (cached.bpm) track.bpm = cached.bpm;
+          if (cached.key) track.key = cached.key;
+          if (typeof cached.firstBeat === 'number') track.firstBeat = cached.firstBeat;
+          if (typeof cached.duration === 'number') track.duration = cached.duration;
+        }
+        this.tracks.push(track);
       }
       this.renderList();
+      if (this.onTracksAdded) {
+        const pending = this.tracks.filter(
+          (t) => t.source === 'server' && (!t.bpm || !t.key || t.key === '—')
+        );
+        if (pending.length > 0) this.onTracksAdded(pending);
+      }
     } catch (_) {
       // Ignore if offline
     }
@@ -220,6 +259,10 @@ export class LibraryUI {
 
     this._renderPlaylistSelect();
     this.renderList();
+    if (this.onTracksAdded && added.length > 0) {
+      const needAnalysis = added.filter((t) => !t.bpm || !t.key || t.key === '—');
+      if (needAnalysis.length > 0) this.onTracksAdded(needAnalysis);
+    }
     return added;
   }
 
@@ -731,8 +774,8 @@ export class LibraryUI {
           <span class="track-meta-inline"><span class="track-stars">${starsHtml}</span>${tagHtml}</span>
         </td>
         <td class="col-genre">${this._escape(track.genre || '—')}</td>
-        <td class="col-bpm mono">${track.bpm ? Number(track.bpm).toFixed(1) : 'Auto'}</td>
-        <td class="col-key mono">${keyCellHtml}</td>
+        <td class="col-bpm mono">${track.bpm ? Number(track.bpm).toFixed(1) : (track._analyzing ? '<span title="Analyse BPM & tonalité en cours…">⏳</span>' : 'Auto')}</td>
+        <td class="col-key mono">${track._analyzing && (!track.key || track.key === '—') ? '<span title="Détection de tonalité…">…</span>' : keyCellHtml}</td>
         <td class="col-dur mono">${this._formatTime(track.duration)}</td>
         <td class="col-actions">
           ${unplayable

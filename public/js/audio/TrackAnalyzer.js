@@ -75,6 +75,59 @@ export class TrackAnalyzer {
   }
 
   /**
+   * Analyse légère et rapide des métadonnées (BPM, offset du 1er temps, tonalité, durée)
+   * sans calculer la waveform 3 bandes. Idéal pour pré-analyser un lot de fichiers importés.
+   * @param {AudioBuffer} audioBuffer
+   * @param {{ knownBpm?: number, knownFirstBeat?: number, knownKey?: string, detectKey?: boolean }} [hints]
+   */
+  static analyzeMetadata(audioBuffer, hints = {}) {
+    const sampleRate = audioBuffer.sampleRate;
+    const length = audioBuffer.length;
+    const duration = audioBuffer.duration;
+    const numChannels = audioBuffer.numberOfChannels;
+
+    let bpm = hints.knownBpm;
+    let firstBeat = hints.knownFirstBeat;
+    let detectedKey = hints.knownKey || '';
+    const needBpm = !bpm || bpm <= 0;
+    const needKey = (!detectedKey || detectedKey === '—') && hints.detectKey !== false;
+
+    if (needBpm || needKey) {
+      const mono = new Float32Array(length);
+      if (numChannels === 1) {
+        mono.set(audioBuffer.getChannelData(0));
+      } else {
+        const ch0 = audioBuffer.getChannelData(0);
+        const ch1 = audioBuffer.getChannelData(1);
+        for (let i = 0; i < length; i++) {
+          mono[i] = (ch0[i] + ch1[i]) * 0.5;
+        }
+      }
+
+      if (needBpm) {
+        const detected = TrackAnalyzer._detectBpmAndPhase(mono, sampleRate);
+        bpm = detected.bpm;
+        if (firstBeat === undefined) firstBeat = detected.firstBeat;
+      } else if (firstBeat === undefined) {
+        firstBeat = 0;
+      }
+
+      if (needKey) {
+        detectedKey = TrackAnalyzer._detectMusicalKey(mono, sampleRate);
+      }
+    } else if (firstBeat === undefined) {
+      firstBeat = 0;
+    }
+
+    return {
+      duration,
+      bpm: bpm ? Math.round(bpm * 10) / 10 : null,
+      firstBeat: Number.isFinite(firstBeat) ? firstBeat : 0,
+      detectedKey,
+    };
+  }
+
+  /**
    * Calcule les pics 3 bandes (Graves <250Hz, Médiums, Aigus >2800Hz) en une seule passe IIR.
    */
   static _compute3BandPeaks(mono, sampleRate, numBins) {
