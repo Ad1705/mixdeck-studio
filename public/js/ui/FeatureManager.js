@@ -415,6 +415,7 @@ export class FeatureManager {
       'mixdeck_midi_config_v1',
       'mixdeck_cue_store_v1',
       'mixdeck_track_meta_v1',
+      'mixdeck_lib_sort_v1',
       'mixdeck_academy_progress_v1',
     ];
     const data = {};
@@ -459,6 +460,7 @@ export class FeatureManager {
         'mixdeck_midi_config_v1',
         'mixdeck_cue_store_v1',
         'mixdeck_track_meta_v1',
+        'mixdeck_lib_sort_v1',
         'mixdeck_academy_progress_v1',
       ]);
       const JSON_KEYS = new Set([
@@ -467,6 +469,7 @@ export class FeatureManager {
         'mixdeck_midi_config_v1',
         'mixdeck_cue_store_v1',
         'mixdeck_track_meta_v1',
+        'mixdeck_lib_sort_v1',
         'mixdeck_academy_progress_v1',
       ]);
       let count = 0;
@@ -489,6 +492,8 @@ export class FeatureManager {
       this.app.midiManager?._loadConfig();
       this.app.midiManager?._rebuildLookup();
       this.app.library?._loadUserMeta?.();
+      this.app.library?._loadSortPref?.();
+      this.app.library?._syncSortUI?.();
       this.app.library?.renderList();
       const savedModel = localStorage.getItem('mixdeck_deck_model_v1');
       if (savedModel && this.app.setDeckModel) this.app.setDeckModel(savedModel, true);

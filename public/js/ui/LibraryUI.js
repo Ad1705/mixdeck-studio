@@ -227,6 +227,8 @@ export class LibraryUI {
 
   cacheTrackAnalysis(track, { bpm, key, firstBeat, duration }) {
     if (!track) return;
+    // Only cache user/local audio files — skip demo, Rekordbox, SoundCloud & Audius to avoid bloating localStorage
+    if (!['server', 'upload', 'usb'].includes(track.source)) return;
     const k = this._getMetaKey(track);
     if (!k) return;
     const cur = this.userMeta[k] ? { ...this.userMeta[k] } : { rating: 0, tag: '' };
@@ -313,7 +315,7 @@ export class LibraryUI {
   /**
    * Ajoute une liste de fichiers importés via sélecteur ou glisser-déposer (y compris .aiff et dossier récursif).
    */
-  async addUserFiles(fileList) {
+  async addUserFiles(fileList, opts = {}) {
     const files = Array.from(fileList || []);
     const xmlFile = files.find((f) => f.name.toLowerCase().endsWith('.xml') && f.name.toLowerCase().includes('rekordbox'));
 
@@ -348,6 +350,14 @@ export class LibraryUI {
         filename: file.name,
         file,
       };
+      // Restore cached BPM/key/duration if this exact file was analyzed in a previous session
+      const cached = this.userMeta[this._getMetaKey(item)];
+      if (cached) {
+        if (cached.bpm) item.bpm = cached.bpm;
+        if (cached.key) item.key = cached.key;
+        if (typeof cached.firstBeat === 'number') item.firstBeat = cached.firstBeat;
+        if (typeof cached.duration === 'number') item.duration = cached.duration;
+      }
       this.tracks.unshift(item);
       added.push(item);
       filesByName.set(file.name.toLowerCase(), item);
@@ -377,7 +387,7 @@ export class LibraryUI {
 
     this._renderPlaylistSelect();
     this.renderList();
-    if (this.onTracksAdded && added.length > 0) {
+    if (this.onTracksAdded && added.length > 0 && !opts.skipAutoAnalyze) {
       const needAnalysis = added.filter((t) => !t.bpm || !t.key || t.key === '—');
       if (needAnalysis.length > 0) this.onTracksAdded(needAnalysis);
     }

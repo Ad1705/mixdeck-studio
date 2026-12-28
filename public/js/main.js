@@ -362,7 +362,13 @@ class MixDeckApp {
         }
         if (id3Meta.bpm && !trackItem.bpm) trackItem.bpm = id3Meta.bpm;
         if (id3Meta.key && (!trackItem.key || trackItem.key === '—')) trackItem.key = id3Meta.key;
-        if (id3Meta.artworkUrl && !trackItem.artworkUrl) trackItem.artworkUrl = id3Meta.artworkUrl;
+        if (id3Meta.artworkUrl) {
+          if (!trackItem.artworkUrl) {
+            trackItem.artworkUrl = id3Meta.artworkUrl;
+          } else if (id3Meta.artworkUrl !== trackItem.artworkUrl && id3Meta.artworkUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(id3Meta.artworkUrl); } catch (_) {}
+          }
+        }
       }
     }
 
@@ -635,10 +641,12 @@ class MixDeckApp {
         if (id3Meta.bpm && !hints.knownBpm) hints.knownBpm = id3Meta.bpm;
         if (id3Meta.key && (!trackItem.key || trackItem.key === '—')) trackItem.key = id3Meta.key;
         if (id3Meta.artworkUrl) {
-          if (trackItem.artworkUrl && trackItem.artworkUrl.startsWith('blob:') && trackItem.artworkUrl !== id3Meta.artworkUrl) {
-            try { URL.revokeObjectURL(trackItem.artworkUrl); } catch (_) {}
+          if (!trackItem.artworkUrl) {
+            trackItem.artworkUrl = id3Meta.artworkUrl;
+          } else if (id3Meta.artworkUrl !== trackItem.artworkUrl && id3Meta.artworkUrl.startsWith('blob:')) {
+            // Reuse existing artworkUrl so a second deck loading the same track never breaks Deck A's cover!
+            try { URL.revokeObjectURL(id3Meta.artworkUrl); } catch (_) {}
           }
-          trackItem.artworkUrl = id3Meta.artworkUrl;
         }
       }
 
@@ -2936,9 +2944,13 @@ class MixDeckApp {
               .catch((err) => this.showToast(`Erreur XML : ${err.message}`));
             return;
           }
-          this.library.addUserFiles(files).then((added) => {
+          // If dropping straight onto a deck, load added[0] immediately and only queue the remaining files (avoids double-decode race!)
+          this.library.addUserFiles(files, { skipAutoAnalyze: Boolean(deckId) }).then((added) => {
             if (added.length > 0 && deckId) {
               this.loadTrackToDeck(added[0], deckId);
+              if (added.length > 1) {
+                this._enqueueTrackAnalysis(added.slice(1));
+              }
             } else if (added.length > 0) {
               this.showToast(`${added.length} piste(s) ajoutée(s) au Bac à Disques`);
             }
