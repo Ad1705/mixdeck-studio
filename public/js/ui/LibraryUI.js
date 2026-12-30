@@ -313,13 +313,31 @@ export class LibraryUI {
   }
 
   /**
+   * Retrouve une piste déjà présente dans le bac correspondant au même fichier audio (nom + taille).
+   */
+  findExistingFileTrack(file) {
+    if (!file || !file.name) return null;
+    const fname = file.name.toLowerCase();
+    return this.tracks.find((t) => {
+      if (!t || !t.filename) return false;
+      if (t.filename.toLowerCase() !== fname) return false;
+      if (t.file && typeof file.size === 'number' && typeof t.file.size === 'number') {
+        return t.file.size === file.size;
+      }
+      return t.source === 'server';
+    }) || null;
+  }
+
+  /**
    * Ajoute une liste de fichiers importés via sélecteur ou glisser-déposer (y compris .aiff et dossier récursif).
+   * Ignore automatiquement les doublons déjà présents dans le bac à disques.
    */
   async addUserFiles(fileList, opts = {}) {
     const files = Array.from(fileList || []);
     const xmlFile = files.find((f) => f.name.toLowerCase().endsWith('.xml') && f.name.toLowerCase().includes('rekordbox'));
 
     const added = [];
+    let duplicates = 0;
     const folderMap = new Map();
     const filesByName = new Map();
 
@@ -328,9 +346,24 @@ export class LibraryUI {
       if (!file.type.startsWith('audio/') && !AUDIO_FILE_RE.test(file.name)) {
         continue;
       }
-      const cleanName = file.name.replace(/\.[^.]+$/, '');
       const relPath = file.webkitRelativePath || '';
       const folderName = relPath.includes('/') ? relPath.split('/').slice(0, -1).join(' / ') : '';
+
+      // Skip if this exact file is already in the library (or already added earlier in this batch)
+      const existing = this.findExistingFileTrack(file);
+      if (existing) {
+        duplicates++;
+        filesByName.set(file.name.toLowerCase(), existing);
+        if (folderName) {
+          if (!folderMap.has(folderName)) folderMap.set(folderName, []);
+          if (!folderMap.get(folderName).includes(existing.id)) {
+            folderMap.get(folderName).push(existing.id);
+          }
+        }
+        continue;
+      }
+
+      const cleanName = file.name.replace(/\.[^.]+$/, '');
       const isAiff = /\.(aiff|aif|aifc)$/i.test(file.name);
 
       const item = {
@@ -367,6 +400,8 @@ export class LibraryUI {
         folderMap.get(folderName).push(item.id);
       }
     }
+
+    this._lastImportDuplicates = duplicates;
 
     // Create folder playlists if user imported a directory / USB via browser picker
     for (const [folder, tids] of folderMap.entries()) {
@@ -749,7 +784,14 @@ export class LibraryUI {
       fileInput.addEventListener('change', async (e) => {
         if (e.target.files?.length) {
           const added = await this.addUserFiles(e.target.files);
-          this.onToast(`${added.length} piste(s) audio importée(s)`);
+          const dups = this._lastImportDuplicates || 0;
+          if (added.length > 0 && dups > 0) {
+            this.onToast(`${added.length} piste(s) importée(s) (${dups} doublon(s) ignoré(s))`);
+          } else if (added.length > 0) {
+            this.onToast(`${added.length} piste(s) audio importée(s)`);
+          } else if (dups > 0) {
+            this.onToast(`${dups === 1 ? 'Ce fichier est déjà' : `${dups} fichiers sont déjà`} dans le Bac à Disques`);
+          }
           fileInput.value = '';
         }
       });
@@ -759,10 +801,17 @@ export class LibraryUI {
       folderInput.addEventListener('change', async (e) => {
         if (e.target.files?.length) {
           const added = await this.addUserFiles(e.target.files);
+          const dups = this._lastImportDuplicates || 0;
           this.filterSource = 'usb_rb';
           this._syncFilterButtons();
           this.renderList();
-          this.onToast(`${added.length} piste(s) importée(s) depuis le dossier / clé USB`);
+          if (dups > 0 && added.length > 0) {
+            this.onToast(`${added.length} piste(s) importée(s) (${dups} doublon(s) ignoré(s))`);
+          } else if (added.length > 0) {
+            this.onToast(`${added.length} piste(s) importée(s) depuis le dossier / clé USB`);
+          } else if (dups > 0) {
+            this.onToast(`${dups} doublon(s) ignoré(s) — fichiers déjà présents`);
+          }
           folderInput.value = '';
         }
       });

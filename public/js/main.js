@@ -2944,15 +2944,21 @@ class MixDeckApp {
               .catch((err) => this.showToast(`Erreur XML : ${err.message}`));
             return;
           }
-          // If dropping straight onto a deck, load added[0] immediately and only queue the remaining files (avoids double-decode race!)
+          // If dropping straight onto a deck, load added[0] (or existing track if duplicate) immediately and only queue the remaining new files
           this.library.addUserFiles(files, { skipAutoAnalyze: Boolean(deckId) }).then((added) => {
-            if (added.length > 0 && deckId) {
-              this.loadTrackToDeck(added[0], deckId);
+            const dups = this.library._lastImportDuplicates || 0;
+            const targetTrack = added[0] || this.library.findExistingFileTrack(files[0]);
+            if (deckId && targetTrack) {
+              this.loadTrackToDeck(targetTrack, deckId);
               if (added.length > 1) {
                 this._enqueueTrackAnalysis(added.slice(1));
               }
+            } else if (added.length > 0 && dups > 0) {
+              this.showToast(`${added.length} piste(s) ajoutée(s) (${dups} doublon(s) ignoré(s))`);
             } else if (added.length > 0) {
               this.showToast(`${added.length} piste(s) ajoutée(s) au Bac à Disques`);
+            } else if (dups > 0) {
+              this.showToast(`${dups === 1 ? 'Ce fichier est déjà' : `${dups} fichiers sont déjà`} dans le Bac à Disques`);
             }
           });
         }
